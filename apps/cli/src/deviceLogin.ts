@@ -1,23 +1,13 @@
 import { Config } from 'common-types';
 import { getDevLauncherVersionAsync } from 'eas-shared';
+import semver from 'semver';
 
 import { getSessionSecret } from './storage';
 
 // TODO: Use a client ID of its own when the server has one for development builds.
 const CLIENT_ID = 'expo-go';
 // The first release of `expo-dev-launcher` that reads the params.
-const MIN_DEV_LAUNCHER_VERSION = [58, 1, 0];
-
-export function isSupportedVersion(version: string | null): boolean {
-  const parts = version?.split('.').map((part) => parseInt(part, 10)) ?? [];
-  for (let i = 0; i < MIN_DEV_LAUNCHER_VERSION.length; i++) {
-    const part = parts[i] ?? 0;
-    if (Number.isNaN(part) || part !== MIN_DEV_LAUNCHER_VERSION[i]) {
-      return part > MIN_DEV_LAUNCHER_VERSION[i];
-    }
-  }
-  return true;
-}
+const MIN_DEV_LAUNCHER_VERSION = '58.1.0';
 
 async function postAsync<T>(path: string, body: object): Promise<T> {
   const response = await fetch(`${Config.api.origin}/v2/auth/${path}`, {
@@ -42,7 +32,8 @@ async function postAsync<T>(path: string, body: object): Promise<T> {
  * The result contains an approved code: do not log it.
  */
 export async function withDeviceLoginParamsAsync(url: string, appPath: string): Promise<string> {
-  if (!getSessionSecret() || !isSupportedVersion(await getDevLauncherVersionAsync(appPath))) {
+  const version = semver.valid(await getDevLauncherVersionAsync(appPath));
+  if (!getSessionSecret() || !version || semver.lt(version, MIN_DEV_LAUNCHER_VERSION)) {
     return url;
   }
 

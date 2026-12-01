@@ -1,6 +1,6 @@
 import { getDevLauncherVersionAsync } from 'eas-shared';
 
-import { isSupportedVersion, withDeviceLoginParamsAsync } from '../deviceLogin';
+import { withDeviceLoginParamsAsync } from '../deviceLogin';
 
 jest.mock('eas-shared', () => ({ getDevLauncherVersionAsync: jest.fn() }));
 jest.mock('../storage', () => ({ getSessionSecret: jest.fn(() => 'session') }));
@@ -43,20 +43,16 @@ describe(withDeviceLoginParamsAsync, () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it('returns the URL unchanged for an app without the launcher', async () => {
+    jest.mocked(getDevLauncherVersionAsync).mockResolvedValue(null);
+
+    expect(await withDeviceLoginParamsAsync(URL, '/app.apk')).toBe(URL);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it('returns the URL unchanged when a request fails', async () => {
     jest.mocked(fetch).mockReset().mockRejectedValue(new Error('offline'));
 
     expect(await withDeviceLoginParamsAsync(URL, '/app.apk')).toBe(URL);
-  });
-});
-
-describe(isSupportedVersion, () => {
-  it('compares the version with the first supported one', () => {
-    expect(isSupportedVersion('58.1.0')).toBe(true);
-    expect(isSupportedVersion('58.1.1')).toBe(true);
-    expect(isSupportedVersion('59.0.0')).toBe(true);
-    expect(isSupportedVersion('58.0.21')).toBe(false);
-    expect(isSupportedVersion('6.0.21')).toBe(false);
-    expect(isSupportedVersion(null)).toBe(false);
   });
 });
