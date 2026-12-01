@@ -50,6 +50,11 @@ describe(withDeviceLoginParamsAsync, () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it('returns the URL unchanged without an app path', async () => {
+    expect(await withDeviceLoginParamsAsync(URL, null)).toBe(URL);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it('returns the URL unchanged when a request fails', async () => {
     jest.mocked(fetch).mockReset().mockRejectedValue(new Error('offline'));
 

@@ -19,6 +19,7 @@ import UserSettings from '../../userSettings';
 import { delayAsync } from '../../utils/delayAsync';
 import { parseBinaryPlistAsync } from '../../utils/parseBinaryPlistAsync';
 import { sleepAsync } from '../../utils/promise';
+import { redactDeviceLoginParams } from '../../utils/redactDeviceLoginParams';
 import * as Versions from '../../versions';
 
 const INSTALL_WARNING_TIMEOUT = 60 * 1000;
@@ -292,8 +293,7 @@ export async function getAppBundleIdentifierAsync(appPath: string): Promise<stri
 
 export async function openURLAsync(options: { udid: string; url: string }): Promise<void> {
   await activateSimulatorWindowAsync(options.udid);
-  // Never log the approved device code of a development build sign in.
-  console.log(`Opening url ${options.url.replace(/&__expo_device_[a-z]+=[^&]*/g, '')}...`);
+  console.log(`Opening url ${redactDeviceLoginParams(options.url)}...`);
   await xcrunAsync(['simctl', 'openurl', options.udid, options.url]);
 }
 

@@ -138,12 +138,12 @@ async function launchUpdateOnAndroidAsync(
     distribution: DistributionType.Internal,
     appIdentifier,
   });
-  let url = getUpdateDeeplink(updateURL, manifest);
-  // The launcher signs in only on an emulator, and leaves the approved code unused on a device.
-  if (appPath && device.deviceType === 'emulator') {
-    url = await withDeviceLoginParamsAsync(url, appPath);
-  }
-  await Emulator.openURLAsync({ url, pid: device.pid });
+  const url = getUpdateDeeplink(updateURL, manifest);
+  await Emulator.openURLAsync({
+    // The launcher signs in only on an emulator, and leaves the approved code unused on a device.
+    url: device.deviceType === 'emulator' ? await withDeviceLoginParamsAsync(url, appPath) : url,
+    pid: device.pid,
+  });
 }
 
 async function launchUpdateOnIOSAsync(
@@ -165,11 +165,10 @@ async function launchUpdateOnIOSAsync(
     appIdentifier,
   });
 
-  let url = getUpdateDeeplink(updateURL, manifest);
-  if (appPath) {
-    url = await withDeviceLoginParamsAsync(url, appPath);
-  }
-  await Simulator.openURLAsync({ url, udid: deviceId });
+  await Simulator.openURLAsync({
+    url: await withDeviceLoginParamsAsync(getUpdateDeeplink(updateURL, manifest), appPath),
+    udid: deviceId,
+  });
 }
 
 function getExpoGoUpdateDeeplink(updateURL: string, manifest: Manifest) {
@@ -208,7 +207,7 @@ async function downloadAndInstallLatestDevBuildAsync({
   platform: AppPlatform;
   distribution: DistributionType;
   appIdentifier?: string;
-}): Promise<string | undefined> {
+}): Promise<string | null> {
   const build = await getBuildArtifactsForUpdateAsync({
     manifest,
     platform,
@@ -249,10 +248,7 @@ async function downloadAndInstallLatestDevBuildAsync({
 
       if (supportsUpdate) {
         // App is already installed and compatible with the update runtime
-        return (
-          (await Simulator.getContainerPathAsync({ udid: deviceId, bundleIdentifier: bundleId })) ??
-          undefined
-        );
+        return Simulator.getContainerPathAsync({ udid: deviceId, bundleIdentifier: bundleId });
       }
     }
 
@@ -272,9 +268,8 @@ async function downloadAndInstallLatestDevBuildAsync({
       });
 
       if (supportsUpdate) {
-        // App is already installed and compatible with the update runtime.
-        // ponytail: no device login here, the launcher version needs the APK pulled from the device.
-        return undefined;
+        // App is already installed and compatible with the update runtime
+        return Emulator.getPulledApkPath(bundleId);
       }
     }
 

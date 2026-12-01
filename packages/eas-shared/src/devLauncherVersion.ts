@@ -1,6 +1,6 @@
 import path from 'path';
-import yauzl from 'yauzl';
 
+import { openZipAsync } from './run/ios/appIcon';
 import { parseBinaryPlistAsync } from './utils/parseBinaryPlistAsync';
 
 const BUILD_CONFIG_DESCRIPTOR = 'Lexpo/modules/devlauncher/BuildConfig;';
@@ -25,55 +25,19 @@ export async function getDevLauncherVersionAsync(appPath: string): Promise<strin
 
 /** Reads the `VERSION` constant of the launcher `BuildConfig` class from the APK dex files. */
 async function getVersionFromApkAsync(apkPath: string): Promise<string | null> {
-  const zip = await new Promise<yauzl.ZipFile>((resolve, reject) =>
-    yauzl.open(apkPath, { lazyEntries: true }, (error, file) =>
-      error ? reject(error) : resolve(file!)
-    )
-  );
+  const zip = await openZipAsync(apkPath);
   try {
-    for await (const entry of readEntries(zip)) {
-      if (!/^classes\d*\.dex$/.test(entry.fileName)) {
-        continue;
-      }
-      const version = readBuildConfigVersion(await readEntry(zip, entry));
+    for (const entry of zip.entries) {
+      const version =
+        /^classes\d*\.dex$/.test(entry.name) && readBuildConfigVersion(await zip.readAsync(entry));
       if (version) {
         return version;
       }
     }
     return null;
   } finally {
-    zip.close();
+    await zip.closeAsync();
   }
-}
-
-async function* readEntries(zip: yauzl.ZipFile): AsyncGenerator<yauzl.Entry> {
-  while (true) {
-    const entry = await new Promise<yauzl.Entry | null>((resolve, reject) => {
-      zip.once('entry', resolve);
-      zip.once('end', () => resolve(null));
-      zip.once('error', reject);
-      zip.readEntry();
-    });
-    zip.removeAllListeners();
-    if (!entry) {
-      return;
-    }
-    yield entry;
-  }
-}
-
-function readEntry(zip: yauzl.ZipFile, entry: yauzl.Entry): Promise<Buffer> {
-  return new Promise((resolve, reject) =>
-    zip.openReadStream(entry, (error, stream) => {
-      if (error) {
-        return reject(error);
-      }
-      const chunks: Buffer[] = [];
-      stream!.on('data', (chunk) => chunks.push(chunk));
-      stream!.on('end', () => resolve(Buffer.concat(chunks)));
-      stream!.on('error', reject);
-    })
-  );
 }
 
 /**
