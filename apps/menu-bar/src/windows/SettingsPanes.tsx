@@ -99,6 +99,7 @@ import {
   isRenewing,
 } from '../utils/helpers';
 import { leaveRemoteSessionsAsync } from '../utils/leaveRemoteSessions';
+import { hasSeenOnboardingStorageKey } from '../utils/onboarding';
 import { describeResignError } from '../utils/resignErrorCopy';
 import { addOpacity } from '../utils/theme';
 import { useCurrentTheme, useExpoPalette, useExpoTheme } from '../utils/useExpoTheme';
@@ -320,6 +321,11 @@ export function SettingsPane({ pane }: { pane: Pane }) {
   }, []);
 
   useEffect(() => {
+    // Listing devices can show the macOS Local Network permission prompt, which waits for
+    // "Get Started" on the first launch (see DevicesProvider).
+    if (!storage.getBoolean(hasSeenOnboardingStorageKey)) {
+      return;
+    }
     listDevicesAsync({ platform: 'all' })
       .then((list) => {
         const counts: typeof deviceCounts = {};

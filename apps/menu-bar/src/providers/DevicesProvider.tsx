@@ -11,7 +11,6 @@ import { Platform } from 'react-native';
 import { listDevicesAsync } from '../commands/listDevicesAsync';
 import { listRemoteSimulatorsAsync } from '../commands/remoteSimulatorAsync';
 import { DeviceEventEmitter } from '../modules/DeviceEventEmitter';
-import { Linking } from '../modules/Linking';
 import MenuBarModule from '../modules/MenuBarModule';
 import {
   endedRemoteSessionsStorageKey,
@@ -338,9 +337,9 @@ export function DevicesProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   // Listing devices reaches the local network (adb, Wi-Fi devices), so on macOS the first list
-  // shows the Local Network permission prompt. On the first launch, wait until the user leaves
-  // onboarding, opens the popover or opened Orbit from a link, so the prompt doesn't show over
-  // the Onboarding window as soon as the app starts.
+  // shows the Local Network permission prompt. On the first launch, wait until the user presses
+  // "Get Started", so the prompt never shows over the Onboarding window. The Onboarding window
+  // has no close button, and a link that opened Orbit is handled once devices are listed.
   const [shouldListDevices, setShouldListDevices] = useState(
     () => !!storage.getBoolean(hasSeenOnboardingStorageKey)
   );
@@ -348,15 +347,10 @@ export function DevicesProvider({ children }: { children: React.ReactNode }) {
     if (shouldListDevices) {
       return;
     }
-    const start = () => setShouldListDevices(true);
-    const listeners = [ONBOARDING_COMPLETED_EVENT, 'popoverFocused'].map((event) =>
-      DeviceEventEmitter.addListener(event, start)
+    const listener = DeviceEventEmitter.addListener(ONBOARDING_COMPLETED_EVENT, () =>
+      setShouldListDevices(true)
     );
-    // The popover handles that link once devices are listed.
-    Linking.getInitialURL()
-      .then((url) => url && start())
-      .catch(() => {});
-    return () => listeners.forEach((listener) => listener.remove());
+    return () => listener.remove();
   }, [shouldListDevices]);
 
   useEffect(() => {
