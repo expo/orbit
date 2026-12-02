@@ -12,11 +12,12 @@ type launchUpdateAsyncOptions = {
   deviceId: string;
   skipInstall: boolean;
   forceExpoGo: boolean;
+  deviceLogin: boolean;
 };
 
 export async function launchUpdateAsync(
   updateURL: string,
-  { platform, deviceId, skipInstall, forceExpoGo }: launchUpdateAsyncOptions
+  { platform, deviceId, skipInstall, forceExpoGo, deviceLogin }: launchUpdateAsyncOptions
 ) {
   const { manifest } = await ManifestUtils.getManifestAsync(updateURL);
   const appId = manifest.extra?.eas?.projectId;
@@ -83,9 +84,9 @@ export async function launchUpdateAsync(
   }
 
   if (platform === 'android') {
-    await launchUpdateOnAndroidAsync(updateURL, manifest, deviceId, appIdentifier);
+    await launchUpdateOnAndroidAsync(updateURL, manifest, deviceId, deviceLogin, appIdentifier);
   } else {
-    await launchUpdateOnIOSAsync(updateURL, manifest, deviceId, appIdentifier);
+    await launchUpdateOnIOSAsync(updateURL, manifest, deviceId, deviceLogin, appIdentifier);
   }
 }
 
@@ -127,6 +128,7 @@ async function launchUpdateOnAndroidAsync(
   updateURL: string,
   manifest: Manifest,
   deviceId: string,
+  deviceLogin: boolean,
   appIdentifier?: string
 ) {
   const device = await Emulator.getRunningDeviceAsync(deviceId);
@@ -141,7 +143,10 @@ async function launchUpdateOnAndroidAsync(
   const url = getUpdateDeeplink(updateURL, manifest);
   await Emulator.openURLAsync({
     // The launcher signs in only on an emulator, and leaves the approved code unused on a device.
-    url: device.deviceType === 'emulator' ? await withDeviceLoginParamsAsync(url, appPath) : url,
+    url:
+      deviceLogin && device.deviceType === 'emulator'
+        ? await withDeviceLoginParamsAsync(url, appPath)
+        : url,
     pid: device.pid,
   });
 }
@@ -150,6 +155,7 @@ async function launchUpdateOnIOSAsync(
   updateURL: string,
   manifest: Manifest,
   deviceId: string,
+  deviceLogin: boolean,
   appIdentifier?: string
 ) {
   const isSimulator = await Simulator.isSimulatorAsync(deviceId);
@@ -165,8 +171,9 @@ async function launchUpdateOnIOSAsync(
     appIdentifier,
   });
 
+  const url = getUpdateDeeplink(updateURL, manifest);
   await Simulator.openURLAsync({
-    url: await withDeviceLoginParamsAsync(getUpdateDeeplink(updateURL, manifest), appPath),
+    url: deviceLogin ? await withDeviceLoginParamsAsync(url, appPath) : url,
     udid: deviceId,
   });
 }

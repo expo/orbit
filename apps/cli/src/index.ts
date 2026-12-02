@@ -144,6 +144,7 @@ program
   .requiredOption('--app-path  <string>', 'Local path of the app')
   .option('--device-id  <string>', 'UDID or name of the device')
   .option('--launch-url  <string>', 'URL to open on the device after installing the app')
+  .option('--no-device-login', 'Do not sign in to the development build with the Orbit account')
   .action(async (...args) => {
     const { installAndLaunchAppAsync } = await import('./commands/InstallAndLaunchApp');
     return returnLoggerMiddleware(installAndLaunchAppAsync)(...args);
@@ -205,6 +206,7 @@ program
   .requiredOption('--device-id  <string>', 'UDID or name of the device')
   .option('--skip-install', 'Skip app installation')
   .option('--force-expo-go', 'Force update to be launched using Expo Go')
+  .option('--no-device-login', 'Do not sign in to the development build with the Orbit account')
   .action(async (...args) => {
     const { launchUpdateAsync } = await import('./commands/LaunchUpdate');
     return returnLoggerMiddleware(trustedSourcesValidatorMiddleware(launchUpdateAsync))(...args);

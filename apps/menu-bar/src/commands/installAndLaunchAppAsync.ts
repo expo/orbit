@@ -1,4 +1,5 @@
 import MenuBarModule from '../modules/MenuBarModule';
+import { getUserPreferences } from '../modules/Storage';
 
 type InstallAndLaunchAppAsyncOptions = {
   appPath: string;
@@ -17,6 +18,9 @@ export const installAndLaunchAppAsync = async ({
   }
   if (launchURL) {
     args.push('--launch-url', launchURL);
+  }
+  if (!getUserPreferences().signInToDevelopmentBuilds) {
+    args.push('--no-device-login');
   }
   await MenuBarModule.runCli('install-and-launch', args, undefined);
 };

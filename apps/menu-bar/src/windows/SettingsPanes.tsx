@@ -400,6 +400,14 @@ export function SettingsPane({ pane }: { pane: Pane }) {
     AutoUpdater.setAutomaticallyChecksForUpdates(value);
   };
 
+  const onPressSignInToDevelopmentBuilds = (value: boolean) => {
+    setUserPreferences((prev) => {
+      const newPreferences = { ...prev, signInToDevelopmentBuilds: value };
+      saveUserPreferences(newPreferences);
+      return newPreferences;
+    });
+  };
+
   const onPressEmulatorWithoutAudio = async (value: boolean) => {
     setUserPreferences((prev) => {
       const newPreferences = { ...prev, emulatorWithoutAudio: value };
@@ -563,6 +571,15 @@ export function SettingsPane({ pane }: { pane: Pane }) {
                     />
                   </Row>
                 )}
+                <Divider />
+                <SettingRow
+                  title="Sign in to development builds"
+                  subtitle="On simulators and emulators, with this account">
+                  <Switch
+                    value={userPreferences.signInToDevelopmentBuilds}
+                    onValueChange={onPressSignInToDevelopmentBuilds}
+                  />
+                </SettingRow>
               </Card>
             </Section>
             <Section title="App">

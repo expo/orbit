@@ -1,4 +1,5 @@
 import MenuBarModule from '../modules/MenuBarModule';
+import { getUserPreferences } from '../modules/Storage';
 import { MenuBarStatus, extractDownloadProgress } from '../utils/helpers';
 
 type LaunchUpdateAsyncOptions = {
@@ -21,6 +22,9 @@ export async function launchUpdateAsync(
   }
   if (forceExpoGo) {
     args.push('--force-expo-go');
+  }
+  if (!getUserPreferences().signInToDevelopmentBuilds) {
+    args.push('--no-device-login');
   }
 
   await MenuBarModule.runCli('launch-update', args, (output) => {

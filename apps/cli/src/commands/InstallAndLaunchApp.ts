@@ -15,6 +15,7 @@ type InstallAndLaunchAppAsyncOptions = {
   appPath: string;
   deviceId?: string;
   launchUrl?: string;
+  deviceLogin: boolean;
 };
 
 export async function installAndLaunchAppAsync(options: InstallAndLaunchAppAsyncOptions) {
@@ -39,11 +40,15 @@ export async function installAndLaunchAppAsync(options: InstallAndLaunchAppAsync
   const platform = getPlatformFromURI(appPath);
 
   return platform === Platform.Ios
-    ? installAndLaunchIOSAppAsync(appPath, options.deviceId, options.launchUrl)
-    : installAndLaunchAndroidAppAsync(appPath, options.deviceId, options.launchUrl);
+    ? installAndLaunchIOSAppAsync(appPath, options.deviceId, options)
+    : installAndLaunchAndroidAppAsync(appPath, options.deviceId, options);
 }
 
-async function installAndLaunchIOSAppAsync(appPath: string, deviceId: string, launchURL?: string) {
+async function installAndLaunchIOSAppAsync(
+  appPath: string,
+  deviceId: string,
+  { launchUrl: launchURL, deviceLogin }: InstallAndLaunchAppAsyncOptions
+) {
   const appInfo = await detectAppleAppType(appPath);
 
   // Simulators only exist on macOS, and `isSimulatorAsync` shells out to `simctl`
@@ -64,7 +69,7 @@ async function installAndLaunchIOSAppAsync(appPath: string, deviceId: string, la
       try {
         await Simulator.openURLAsync({
           udid: deviceId,
-          url: await withDeviceLoginParamsAsync(launchURL, appPath),
+          url: deviceLogin ? await withDeviceLoginParamsAsync(launchURL, appPath) : launchURL,
         });
         return;
       } catch {
@@ -115,7 +120,7 @@ async function installAndLaunchMacOSAppAsync(appPath: string, launchURL?: string
 async function installAndLaunchAndroidAppAsync(
   appPath: string,
   deviceId: string,
-  launchURL?: string
+  { launchUrl: launchURL, deviceLogin }: InstallAndLaunchAppAsyncOptions
 ) {
   const device = await Emulator.getRunningDeviceAsync(deviceId);
 
@@ -135,7 +140,7 @@ async function installAndLaunchAndroidAppAsync(
     try {
       // The launcher signs in only on an emulator, and leaves the approved code unused on a device.
       const url =
-        device.deviceType === 'emulator'
+        deviceLogin && device.deviceType === 'emulator'
           ? await withDeviceLoginParamsAsync(launchURL, appPath)
           : launchURL;
       await Emulator.openURLAsync({ pid: device.pid, url });
