@@ -406,6 +406,14 @@ export function SettingsPane({ pane }: { pane: Pane }) {
     AutoUpdater.setAutomaticallyChecksForUpdates(value);
   };
 
+  const onPressSignInToDevelopmentBuilds = (value: boolean) => {
+    setUserPreferences((prev) => {
+      const newPreferences = { ...prev, signInToDevelopmentBuilds: value };
+      saveUserPreferences(newPreferences);
+      return newPreferences;
+    });
+  };
+
   const onPressEmulatorWithoutAudio = async (value: boolean) => {
     setUserPreferences((prev) => {
       const newPreferences = { ...prev, emulatorWithoutAudio: value };
@@ -869,6 +877,18 @@ export function SettingsPane({ pane }: { pane: Pane }) {
 
         {pane === 'advanced' ? (
           <>
+            <Section title="Development builds">
+              <Card>
+                <SettingRow
+                  title="Automatically sign in to development builds"
+                  subtitle="On simulators and emulators, with the Orbit account">
+                  <Switch
+                    value={userPreferences.signInToDevelopmentBuilds}
+                    onValueChange={onPressSignInToDevelopmentBuilds}
+                  />
+                </SettingRow>
+              </Card>
+            </Section>
             <Section title="Remote devices">
               <Card>
                 <SettingRow

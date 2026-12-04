@@ -15,6 +15,7 @@ import { downloadApkAsync } from '../../downloadApkAsync';
 import Log from '../../log';
 import { getTmpDirectory } from '../../paths';
 import { sleepAsync } from '../../utils/promise';
+import { redactDeviceLoginParams } from '../../utils/redactDeviceLoginParams';
 import * as Versions from '../../versions';
 
 const BEGINNING_OF_ADB_ERROR_MESSAGE = 'error: ';
@@ -231,7 +232,7 @@ export async function checkIfAppSupportsLaunchingUpdate({
 
     const apkPathOutput = await getAdbOutputAsync(['-s', pid, 'shell', 'pm', 'path', bundleId]);
     // copy the base apk
-    const baseApkPath = path.join(_apksCacheDirectory(), `${bundleId}.apk`);
+    const baseApkPath = getPulledApkPath(bundleId);
     await adbAsync(
       '-s',
       pid,
@@ -259,6 +260,11 @@ export async function checkIfAppSupportsLaunchingUpdate({
     console.log('error', error);
     return false;
   }
+}
+
+/** The local copy of the installed APK that `checkIfAppSupportsLaunchingUpdate` pulls. */
+export function getPulledApkPath(bundleId: string): string {
+  return path.join(_apksCacheDirectory(), `${bundleId}.apk`);
 }
 
 function _apksCacheDirectory() {
@@ -289,7 +295,7 @@ export async function getAdbOutputAsync(args: string[]): Promise<string> {
 export async function openURLAsync({ pid, url }: { pid: string; url: string }) {
   await activateEmulatorWindowAsync({ pid, deviceType: 'emulator' });
 
-  console.log(`Opening url ${url}...`);
+  console.log(`Opening url ${redactDeviceLoginParams(url)}...`);
   try {
     const openProject = await adbAsync(
       '-s',
@@ -300,7 +306,8 @@ export async function openURLAsync({ pid, url }: { pid: string; url: string }) {
       '-a',
       'android.intent.action.VIEW',
       '-d',
-      url
+      // `adb shell` runs the command in the device shell: quote the URL so that `&` does not end it.
+      `'${url.replace(/'/g, `'\\''`)}'`
     );
     return openProject;
   } catch (error: any) {

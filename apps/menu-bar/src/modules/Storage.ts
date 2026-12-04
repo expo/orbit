@@ -23,6 +23,8 @@ export type UserPreferences = {
   showProjects: boolean;
   showBuilds: boolean;
   autoRenewResignedApps: boolean;
+  /** Signs in to development builds on simulators and emulators with the Orbit account. */
+  signInToDevelopmentBuilds: boolean;
 };
 
 export const defaultUserPreferences: UserPreferences = {
@@ -32,6 +34,7 @@ export const defaultUserPreferences: UserPreferences = {
   // expires. On by default: renewing touches no device until it reconnects,
   // and signing in was an explicit user action.
   autoRenewResignedApps: true,
+  signInToDevelopmentBuilds: true,
   // Controls the whole iOS section (simulators on macOS, physical iPhones on all
   // platforms). Enabled everywhere so connected iPhones are discoverable.
   showIosSimulators: true,

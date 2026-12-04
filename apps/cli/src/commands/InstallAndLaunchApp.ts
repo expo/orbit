@@ -8,12 +8,14 @@ import {
 import { Platform } from 'common-types/build/cli-commands';
 
 import { installOnRemoteSimulatorAsync, isRemoteSimulatorId } from './RemoteSimulator';
+import { withDeviceLoginParamsAsync } from '../deviceLogin';
 import { getPlatformFromURI } from '../utils';
 
 type InstallAndLaunchAppAsyncOptions = {
   appPath: string;
   deviceId?: string;
   launchUrl?: string;
+  deviceLogin: boolean;
 };
 
 export async function installAndLaunchAppAsync(options: InstallAndLaunchAppAsyncOptions) {
@@ -38,11 +40,15 @@ export async function installAndLaunchAppAsync(options: InstallAndLaunchAppAsync
   const platform = getPlatformFromURI(appPath);
 
   return platform === Platform.Ios
-    ? installAndLaunchIOSAppAsync(appPath, options.deviceId, options.launchUrl)
-    : installAndLaunchAndroidAppAsync(appPath, options.deviceId, options.launchUrl);
+    ? installAndLaunchIOSAppAsync(appPath, options.deviceId, options)
+    : installAndLaunchAndroidAppAsync(appPath, options.deviceId, options);
 }
 
-async function installAndLaunchIOSAppAsync(appPath: string, deviceId: string, launchURL?: string) {
+async function installAndLaunchIOSAppAsync(
+  appPath: string,
+  deviceId: string,
+  { launchUrl: launchURL, deviceLogin }: InstallAndLaunchAppAsyncOptions
+) {
   const appInfo = await detectAppleAppType(appPath);
 
   // Simulators only exist on macOS, and `isSimulatorAsync` shells out to `simctl`
@@ -61,7 +67,10 @@ async function installAndLaunchIOSAppAsync(appPath: string, deviceId: string, la
 
     if (launchURL) {
       try {
-        await Simulator.openURLAsync({ udid: deviceId, url: launchURL });
+        await Simulator.openURLAsync({
+          udid: deviceId,
+          url: deviceLogin ? await withDeviceLoginParamsAsync(launchURL, appPath) : launchURL,
+        });
         return;
       } catch {
         // Fall back to normal launch
@@ -111,7 +120,7 @@ async function installAndLaunchMacOSAppAsync(appPath: string, launchURL?: string
 async function installAndLaunchAndroidAppAsync(
   appPath: string,
   deviceId: string,
-  launchURL?: string
+  { launchUrl: launchURL, deviceLogin }: InstallAndLaunchAppAsyncOptions
 ) {
   const device = await Emulator.getRunningDeviceAsync(deviceId);
 
@@ -129,7 +138,12 @@ async function installAndLaunchAndroidAppAsync(
 
   if (launchURL) {
     try {
-      await Emulator.openURLAsync({ pid: device.pid, url: launchURL });
+      // The launcher signs in only on an emulator, and leaves the approved code unused on a device.
+      const url =
+        deviceLogin && device.deviceType === 'emulator'
+          ? await withDeviceLoginParamsAsync(launchURL, appPath)
+          : launchURL;
+      await Emulator.openURLAsync({ pid: device.pid, url });
       return;
     } catch {
       // Fall back to normal launch

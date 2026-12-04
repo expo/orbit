@@ -87,7 +87,7 @@ expo-orbit-cli boot-device --platform <platform> --id <device-id> [--no-audio]
 ### install-and-launch
 
 ```bash
-expo-orbit-cli install-and-launch --app-path <path> [--device-id <device-id>]
+expo-orbit-cli install-and-launch --app-path <path> [--device-id <device-id>] [--no-device-login]
 ```
 
 - **Options**
@@ -95,6 +95,8 @@ expo-orbit-cli install-and-launch --app-path <path> [--device-id <device-id>]
   : Local filesystem path to the built app (`.app` or `.apk`).
   `--device-id <string>`
   : (Optional) UDID or name of the target device/emulator. When omitted, the app is treated as a macOS app — it is copied to `/Applications` and launched on the host machine.
+  `--no-device-login`
+  : Do not sign in to the development build with the Orbit account.
 
 ---
 
@@ -126,7 +128,7 @@ expo-orbit-cli launch-expo-go <snack-url> \
 
 ```bash
 expo-orbit-cli launch-update <update-url> \
- --platform <platform> --device-id <device-id> [--skip-install] [--force-expo-go]
+ --platform <platform> --device-id <device-id> [--skip-install] [--force-expo-go] [--no-device-login]
 ```
 
 - **Arguments**
