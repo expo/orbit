@@ -571,15 +571,6 @@ export function SettingsPane({ pane }: { pane: Pane }) {
                     />
                   </Row>
                 )}
-                <Divider />
-                <SettingRow
-                  title="Sign in to development builds"
-                  subtitle="On simulators and emulators, with this account">
-                  <Switch
-                    value={userPreferences.signInToDevelopmentBuilds}
-                    onValueChange={onPressSignInToDevelopmentBuilds}
-                  />
-                </SettingRow>
               </Card>
             </Section>
             <Section title="App">
@@ -880,6 +871,18 @@ export function SettingsPane({ pane }: { pane: Pane }) {
 
         {pane === 'advanced' ? (
           <>
+            <Section title="Development builds">
+              <Card>
+                <SettingRow
+                  title="Automatically sign in to development builds"
+                  subtitle="On simulators and emulators, with the Orbit account">
+                  <Switch
+                    value={userPreferences.signInToDevelopmentBuilds}
+                    onValueChange={onPressSignInToDevelopmentBuilds}
+                  />
+                </SettingRow>
+              </Card>
+            </Section>
             <Section title="Remote devices">
               <Card>
                 <SettingRow
