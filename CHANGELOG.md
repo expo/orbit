@@ -17,6 +17,7 @@
 
 ### 🐛 Bug fixes
 
+- Fix installing and launching builds on an iPhone paired over Wi-Fi from the Windows and Linux app, where the connection to the iPhone failed after the pairing. ([#415](https://github.com/expo/orbit/pull/415) by [@gabrieldonadel](https://github.com/gabrieldonadel))
 - Ask for local network access on first launch only after the user leaves onboarding, instead of showing the macOS permission prompt over the Onboarding window as soon as Orbit opens. ([#411](https://github.com/expo/orbit/pull/411) by [@gabrieldonadel](https://github.com/gabrieldonadel))
 - Keep the macOS local network permission prompt behind "Get Started" on first launch when the popover or the Settings window opens, or when a link opens Orbit, during onboarding. ([#417](https://github.com/expo/orbit/pull/417) by [@gabrieldonadel](https://github.com/gabrieldonadel))
 - Open only the selected simulator when Orbit launches DeviceHub (Xcode 27), instead of also restoring windows from DeviceHub's last session, which never finish loading for deleted simulators. ([#401](https://github.com/expo/orbit/pull/401) by [@gabrieldonadel](https://github.com/gabrieldonadel))
