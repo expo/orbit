@@ -5,12 +5,14 @@ on:
     branches: [main]
     paths:
       - .github/workflows/lint-and-tsc.yml
+      - .github/actions/install-deps/**
       - apps/**
       - packages/**
       - ts-declarations/**
   pull_request:
     paths:
       - .github/workflows/lint-and-tsc.yml
+      - .github/actions/install-deps/**
       - apps/**
       - packages/**
       - ts-declarations/**
@@ -67,11 +69,14 @@ jobs:
         with:
           node-version: 22
       - name: 🧶 Install workspace node modules
-        run: yarn install --frozen-lockfile
+        uses: ./.github/actions/install-deps
+        with:
+          target: workspace
 
       - name: 🧶 Install electron node modules
-        run: yarn install --frozen-lockfile
-        working-directory: apps/menu-bar/electron
+        uses: ./.github/actions/install-deps
+        with:
+          target: electron
 
       - name: 🚨 Lint "common-types" package files
         run: yarn lint --max-warnings 0
@@ -112,8 +117,9 @@ jobs:
         working-directory: apps/menu-bar/electron
 
       - name: 🧶 Install E2E node modules
-        run: yarn install
-        working-directory: apps/menu-bar/e2e
+        uses: ./.github/actions/install-deps
+        with:
+          target: e2e
       - name: 🏗️ TSC "Orbit" e2e files
         run: yarn tsc --noEmit
         working-directory: apps/menu-bar/e2e

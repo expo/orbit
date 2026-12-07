@@ -22,6 +22,7 @@ on:
       - yarn.lock
       - patches/**
       - .github/workflows/e2e-tests.yml
+      - .github/actions/install-deps/**
   # PRs can only read caches saved by their own runs or by the base branch, so the
   # macOS app/ccache caches are warmed on main for new PRs to reuse.
   push:
@@ -36,6 +37,7 @@ on:
       - yarn.lock
       - patches/**
       - .github/workflows/e2e-tests.yml
+      - .github/actions/install-deps/**
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
@@ -43,6 +45,46 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # PRs can only read caches saved by their own runs or by the base branch, and the
+  # Electron jobs below don't run on main, so this saves their node_modules there.
+  # Same install order as those jobs: the electron cache key covers the built packages.
+  warm-deps:
+    name: Warm node_modules cache (${{ matrix.os }})
+    if: github.event_name == 'push'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install workspace dependencies
+        uses: ./.github/actions/install-deps
+        with:
+          target: workspace
+
+      - name: Build packages
+        run: yarn build
+
+      - name: Install electron dependencies
+        uses: ./.github/actions/install-deps
+        with:
+          target: electron
+
+      - name: Install E2E dependencies
+        uses: ./.github/actions/install-deps
+        with:
+          target: e2e
+
   electron-e2e-windows:
     runs-on: windows-latest
     name: Electron E2E (Windows)
@@ -60,14 +102,17 @@ jobs:
           node-version: 22
 
       - name: Install workspace dependencies
-        run: yarn install --frozen-lockfile
+        uses: ./.github/actions/install-deps
+        with:
+          target: workspace
 
       - name: Build packages
         run: yarn build
 
       - name: Install electron dependencies
-        run: yarn install --frozen-lockfile
-        working-directory: apps/menu-bar/electron
+        uses: ./.github/actions/install-deps
+        with:
+          target: electron
 
       - name: Package electron app
         run: yarn package
@@ -78,8 +123,9 @@ jobs:
           WDIO_E2E: "1"
 
       - name: Install E2E dependencies
-        run: yarn install
-        working-directory: apps/menu-bar/e2e
+        uses: ./.github/actions/install-deps
+        with:
+          target: e2e
 
       - name: Create Android AVD (not booted)
         shell: bash
@@ -138,14 +184,17 @@ jobs:
             || sudo apt-get install -y --no-install-recommends libasound2t64
 
       - name: Install workspace dependencies
-        run: yarn install --frozen-lockfile
+        uses: ./.github/actions/install-deps
+        with:
+          target: workspace
 
       - name: Build packages
         run: yarn build
 
       - name: Install electron dependencies
-        run: yarn install --frozen-lockfile
-        working-directory: apps/menu-bar/electron
+        uses: ./.github/actions/install-deps
+        with:
+          target: electron
 
       - name: Package electron app
         run: yarn package
@@ -156,8 +205,9 @@ jobs:
           WDIO_E2E: "1"
 
       - name: Install E2E dependencies
-        run: yarn install
-        working-directory: apps/menu-bar/e2e
+        uses: ./.github/actions/install-deps
+        with:
+          target: e2e
 
       - name: Create Android AVD (not booted)
         run: |
@@ -219,56 +269,19 @@ jobs:
         with:
           python-version: "3.11"
 
-      # node_modules is restored as-is (yarn install skipped) on an exact hit, and
-      # reconciled by `yarn install` from the closest previous one otherwise.
-      - name: Restore workspace node_modules
-        id: node-modules
-        uses: actions/cache/restore@v4
-        with:
-          path: |
-            node_modules
-            apps/*/node_modules
-            packages/*/node_modules
-          key: ${{ runner.os }}-${{ runner.arch }}-node22-modules-${{ hashFiles('yarn.lock', 'patches/**') }}
-          restore-keys: |
-            ${{ runner.os }}-${{ runner.arch }}-node22-modules-
+      # A step-level `env` does not reach the steps of a composite action.
+      - name: Point node-gyp at that Python
+        run: echo "npm_config_python=${{ steps.python.outputs.python-path }}" >> "$GITHUB_ENV"
 
       - name: Install workspace dependencies
-        if: steps.node-modules.outputs.cache-hit != 'true'
-        run: yarn install --frozen-lockfile
-        env:
-          npm_config_python: ${{ steps.python.outputs.python-path }}
-
-      - name: Save workspace node_modules
-        if: steps.node-modules.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: ./.github/actions/install-deps
         with:
-          path: |
-            node_modules
-            apps/*/node_modules
-            packages/*/node_modules
-          key: ${{ steps.node-modules.outputs.cache-primary-key }}
-
-      - name: Restore E2E node_modules
-        id: e2e-node-modules
-        uses: actions/cache/restore@v4
-        with:
-          path: apps/menu-bar/e2e/node_modules
-          key: ${{ runner.os }}-${{ runner.arch }}-node22-e2e-modules-${{ hashFiles('apps/menu-bar/e2e/yarn.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-${{ runner.arch }}-node22-e2e-modules-
+          target: workspace
 
       - name: Install E2E dependencies
-        if: steps.e2e-node-modules.outputs.cache-hit != 'true'
-        working-directory: apps/menu-bar/e2e
-        run: yarn install --frozen-lockfile
-
-      - name: Save E2E node_modules
-        if: steps.e2e-node-modules.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: ./.github/actions/install-deps
         with:
-          path: apps/menu-bar/e2e/node_modules
-          key: ${{ steps.e2e-node-modules.outputs.cache-primary-key }}
+          target: e2e
 
       # Neither depends on the app, so they run in the background while it builds.
       # "Wait for E2E environment" below joins them.
