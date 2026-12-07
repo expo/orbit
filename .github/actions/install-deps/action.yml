@@ -1,0 +1,81 @@
+name: Install dependencies
+description: >
+  Runs `yarn install` for one of the repo's three install roots, with its
+  node_modules cached. node_modules is restored as-is (yarn install skipped) on
+  an exact hit. PRs can only read caches saved by their own runs or by main, so
+  main has to run this for every runner image a PR uses.
+
+inputs:
+  target:
+    description: workspace (repo root), electron (apps/menu-bar/electron) or e2e (apps/menu-bar/e2e)
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve cache settings
+      id: config
+      shell: bash
+      env:
+        TARGET: ${{ inputs.target }}
+      run: |
+        fallback=false
+        case "$TARGET" in
+          workspace)
+            dir=.
+            paths=$'node_modules\napps/*/node_modules\npackages/*/node_modules'
+            hash=$'yarn.lock\npatches/**'
+            # yarn reconciles node_modules restored from an older lockfile.
+            fallback=true
+            ;;
+          electron)
+            dir=apps/menu-bar/electron
+            paths=$dir/node_modules
+            # common-types and react-native-electron-modules are path dependencies,
+            # which yarn copies into node_modules at install time and never
+            # refreshes while the lockfile is unchanged. So their files (build
+            # output included, when the caller built them first) are part of the
+            # key, and there is no fallback to a cache with older copies.
+            hash="$dir/yarn.lock"$'\npackages/common-types/**\npackages/react-native-electron-modules/**\n!packages/*/node_modules/**'
+            ;;
+          e2e)
+            dir=apps/menu-bar/e2e
+            paths=$dir/node_modules
+            hash=$dir/yarn.lock
+            fallback=true
+            ;;
+          *)
+            echo "::error::Unknown install-deps target: $TARGET"
+            exit 1
+            ;;
+        esac
+        # ImageOS: ubuntu-22.04 and ubuntu-24.04 are both Linux-X64.
+        prefix="$RUNNER_OS-$RUNNER_ARCH-$ImageOS-node22-$TARGET-modules-"
+        {
+          echo "dir=$dir"
+          echo "prefix=$prefix"
+          echo "paths<<EOF"; echo "$paths"; echo "EOF"
+          echo "hash<<EOF"; echo "$hash"; echo "EOF"
+          if [ "$fallback" = true ]; then echo "restore-keys=$prefix"; fi
+        } >> "$GITHUB_OUTPUT"
+
+    - name: Restore node_modules
+      id: cache
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ steps.config.outputs.paths }}
+        key: ${{ steps.config.outputs.prefix }}${{ hashFiles(steps.config.outputs.hash) }}
+        restore-keys: ${{ steps.config.outputs.restore-keys }}
+
+    - name: Install
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      working-directory: ${{ steps.config.outputs.dir }}
+      run: yarn install --frozen-lockfile
+
+    - name: Save node_modules
+      if: steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ${{ steps.config.outputs.paths }}
+        key: ${{ steps.cache.outputs.cache-primary-key }}
