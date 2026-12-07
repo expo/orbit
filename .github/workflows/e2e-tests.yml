@@ -49,7 +49,7 @@ jobs:
   # Electron jobs below don't run on main, so this saves their node_modules there.
   # Same install order as those jobs: the electron cache key covers the built packages.
   warm-deps:
-    name: Warm node_modules cache (${{ matrix.os }})
+    name: Warm node_modules cache
     if: github.event_name == 'push'
     strategy:
       fail-fast: false
