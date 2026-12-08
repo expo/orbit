@@ -105,7 +105,9 @@ export const WindowsNavigator = createWindowsNavigator({
         mask: [WindowStyleMask.Titled, WindowStyleMask.Closable],
         titlebarAppearsTransparent: true,
         titleVisibility: 'hidden',
-        height: 440,
+        // On Electron the height includes the window frame, and the sign-in text wraps to more
+        // lines than on macOS, so the buttons fell below the bottom edge on Windows.
+        height: Platform.OS === 'macos' ? 440 : 580,
         width: 440,
       },
     },
