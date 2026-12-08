@@ -1,4 +1,4 @@
-import { AppleResignUnsupportedIpaErrorDetails, InternalError } from 'common-types';
+import { InternalError } from 'common-types';
 
 import {
   AUTH_REASON_KEY,
@@ -35,6 +35,11 @@ import {
 } from '../utils/appleAppIdsEvents';
 import { AppleAuthCompletedEvent, waitForAppleAuthCompleteAsync } from '../utils/appleAuthEvents';
 import { parseCliJsonResult } from '../utils/helpers';
+import {
+  nestedBundlesToStrip,
+  STRIP_PROMPT_MESSAGE,
+  stripPromptTitle,
+} from '../utils/nestedBundles';
 import { describeResignError } from '../utils/resignErrorCopy';
 import { WindowsNavigator } from '../windows';
 import { openSettingsPane } from '../windows/settingsPane';
@@ -138,6 +143,20 @@ export function confirmAsync(
     Alert.alert(title, message, [
       { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
       { text: confirmLabel, style: 'default', onPress: () => resolve(true) },
+    ]);
+  });
+}
+
+/** Like confirmAsync with several actions: resolves the chosen label, or null on Cancel. */
+function chooseAsync<T extends string>(
+  title: string,
+  message: string,
+  labels: T[]
+): Promise<T | null> {
+  return new Promise((resolve) => {
+    Alert.alert(title, message, [
+      { text: 'Cancel', style: 'cancel', onPress: () => resolve(null) },
+      ...labels.map((text) => ({ text, style: 'default' as const, onPress: () => resolve(text) })),
     ]);
   });
 }
@@ -412,6 +431,9 @@ export async function resignAndRetryAsync(opts: {
   sourceUri?: string;
   /** The build's bundle id (from detect-apple-app-type), for the free-slot pre-check. */
   bundleId?: string;
+  /** From detect-apple-app-type; lets an App ID shortage offer to drop these. */
+  hasExtensions?: boolean;
+  hasWatchApp?: boolean;
   onProgress?: (step: string) => void;
 }): Promise<void> {
   const { localFilePath, deviceId, deviceName, launchURL, sourceUri, bundleId, onProgress } = opts;
@@ -555,35 +577,41 @@ export async function resignAndRetryAsync(opts: {
         appleId = null; // force the auth window on the next pass
         continue;
       }
-      if (code === 'APPLE_RESIGN_UNSUPPORTED_IPA' && !stripRetried) {
-        const details = (error as InternalError).details as
-          | AppleResignUnsupportedIpaErrorDetails
-          | undefined;
-        if (details?.reason === 'extensions' || details?.reason === 'watchapp') {
-          const proceed = await confirmAsync(
-            details.reason === 'extensions'
-              ? 'This app has extensions (PlugIns)'
-              : 'This app has a Watch app',
-            'Each extension and Watch app needs its own App ID, which this account ' +
-              'can’t provide right now. Orbit can install the main app without them — ' +
-              'extensions and the Watch app won’t appear on your device.',
-            'Install without them'
-          );
-          if (!proceed) return;
+      const nested = stripRetried ? null : nestedBundlesToStrip(error, opts);
+      if (nested && code !== 'APPLE_RESIGN_QUOTA_EXCEEDED') {
+        const proceed = await confirmAsync(
+          stripPromptTitle(nested),
+          STRIP_PROMPT_MESSAGE,
+          'Install without them'
+        );
+        if (!proceed) return;
+        stripRetried = true;
+        stripExtensions = true;
+        continue;
+      }
+      if (code === 'APPLE_RESIGN_QUOTA_EXCEEDED' && !quotaHandled) {
+        quotaHandled = true;
+        const message =
+          describeResignError(error).message +
+          '\n\nOrbit can show your registered App IDs in Settings so you can delete stale ones; it retries as soon as you delete one.';
+        // Extensions and the Watch app each take an App ID, so dropping them may
+        // fit the install under the cap without deleting anything.
+        const choice = nested
+          ? await chooseAsync(
+              'Apple App ID limit reached',
+              `${message}\n\n${STRIP_PROMPT_MESSAGE}`,
+              ['Install without them', 'Manage App IDs']
+            )
+          : (await confirmAsync('Apple App ID limit reached', message, 'Manage App IDs'))
+            ? 'Manage App IDs'
+            : null;
+        if (choice === 'Install without them') {
+          quotaHandled = false; // the stripped retry may still need the cleanup offer
           stripRetried = true;
           stripExtensions = true;
           continue;
         }
-      }
-      if (code === 'APPLE_RESIGN_QUOTA_EXCEEDED' && !quotaHandled) {
-        quotaHandled = true;
-        const proceed = await confirmAsync(
-          'Apple App ID limit reached',
-          describeResignError(error).message +
-            '\n\nOrbit can show your registered App IDs in Settings so you can delete stale ones; it retries as soon as you delete one.',
-          'Manage App IDs'
-        );
-        if (!proceed) throw error;
+        if (!choice) throw error;
         onProgress?.('waiting-for-cleanup');
         openSettingsPane('apple');
         if (await waitForAppIdCleanupAsync()) continue;
