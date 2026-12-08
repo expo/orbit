@@ -48,6 +48,19 @@ export interface PairingHostInfo {
   udid?: string;
 }
 
+/**
+ * The MAC address and serial number that this host sends in Pair-Setup. Orbit does not read the
+ * real ones, so they come from the host identifier: stable for one host, different for each host.
+ * With the same values from two computers, the iPhone showed only one of them under Paired
+ * Devices.
+ */
+export function hostHardwareIdentity(identifier: string): { mac: Buffer; serialNumber: string } {
+  const digest = crypto.createHash('sha256').update(identifier).digest();
+  const mac = Buffer.from(digest.subarray(0, 6));
+  mac[0] = (mac[0] | 0x02) & 0xfe; // A locally administered, unicast address.
+  return { mac, serialNumber: digest.subarray(6, 12).toString('hex').toUpperCase() };
+}
+
 /** The iPhone's identity as received in Pair-Setup M5. */
 export interface PairingPeer {
   accountId: string;
@@ -397,11 +410,12 @@ export async function acceptPairing(
   const signature = ed25519.sign(
     Buffer.concat([accessoryX, Buffer.from(hostInfo.identifier, 'utf8'), ed25519.publicKey])
   );
+  const hardware = hostHardwareIdentity(hostInfo.identifier);
   const ourInfo = encodeOpack({
     altIRK: hostInfo.altIrk,
-    btAddr: '11:22:33:44:55:66',
-    mac: Buffer.from('112233445566', 'hex'),
-    remotepairing_serial_number: 'AAAAAAAAAAAA',
+    btAddr: [...hardware.mac].map((byte) => byte.toString(16).padStart(2, '0')).join(':'),
+    mac: hardware.mac,
+    remotepairing_serial_number: hardware.serialNumber,
     accountID: hostInfo.identifier,
     remotepairing_udid: hostInfo.udid || '',
     model: hostInfo.model,

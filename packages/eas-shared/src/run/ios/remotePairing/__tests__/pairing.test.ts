@@ -6,6 +6,7 @@ import { decodeOpack, encodeOpack } from '../opack';
 import {
   acceptPairing,
   framePacket,
+  hostHardwareIdentity,
   PacketReader,
   PairingError,
   RemotePairingClient,
@@ -134,6 +135,11 @@ describe('acceptPairing', () => {
     expect(deviceResult.hostTlv.get(TLV.IDENTIFIER)!.toString('utf8')).toBe(HOST.identifier);
     const hostInfo = decodeOpack(deviceResult.hostTlv.get(TLV.INFO)!) as Record<string, unknown>;
     expect(Buffer.from(hostInfo.altIRK as Buffer)).toEqual(HOST.altIrk);
+    // The MAC address and serial number are those of this host, not values that all hosts share.
+    const hardware = hostHardwareIdentity(HOST.identifier);
+    expect(Buffer.from(hostInfo.mac as Buffer)).toEqual(hardware.mac);
+    expect(hostInfo.btAddr).toBe(hardware.mac.toString('hex').match(/../g)!.join(':'));
+    expect(hostInfo.remotepairing_serial_number).toBe(hardware.serialNumber);
     // The host learned the phone.
     expect(outcome.peer).toMatchObject({
       accountId: DEVICE.accountID,
@@ -146,6 +152,17 @@ describe('acceptPairing', () => {
     host.destroy();
     device.destroy();
     close();
+  });
+
+  it('gives each host its own MAC address and serial number', () => {
+    const first = hostHardwareIdentity('8A9ABBBB-6B48-4BDD-82A1-F2260F426718');
+    const second = hostHardwareIdentity(crypto.randomUUID().toUpperCase());
+    expect(first).toEqual(hostHardwareIdentity('8A9ABBBB-6B48-4BDD-82A1-F2260F426718'));
+    expect(first.mac).toHaveLength(6);
+    expect(first.mac[0] & 0x03).toBe(0x02);
+    expect(first.serialNumber).toMatch(/^[0-9A-F]{12}$/);
+    expect(second.mac).not.toEqual(first.mac);
+    expect(second.serialNumber).not.toBe(first.serialNumber);
   });
 
   it('rejects a wrong PIN', async () => {
