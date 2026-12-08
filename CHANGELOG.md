@@ -23,6 +23,7 @@
 - Show the correct OS version for simulators on device-specific runtimes, such as iPhone Duo, which showed `27.2.iPhone19.4` instead of `27.2`. ([#404](https://github.com/expo/orbit/pull/404) by [@gabrieldonadel](https://github.com/gabrieldonadel))
 - Fix `yarn make` failing to build the Linux `.rpm`: `wdio-electron-service` is now a devDependency, so packaged apps no longer ship its dependencies, which include prebuilt binaries for other platforms that rpmbuild can't strip. This also shrinks the app's `node_modules` from 193 MB to 45 MB. ([#412](https://github.com/expo/orbit/pull/412) by [@gabrieldonadel](https://github.com/gabrieldonadel))
 - Fix the tray icon on Windows having the wrong colour when the taskbar and apps use different light or dark modes. ([#398](https://github.com/expo/orbit/pull/398) by [@brentvatne](https://github.com/brentvatne))
+- Start the newest version of Orbit at login on Windows. The login item pointed to the folder of the version that saved it, so after an update Windows started the old version again, which then offered the same update again. ([#419](https://github.com/expo/orbit/pull/419) by [@gabrieldonadel](https://github.com/gabrieldonadel))
 
 ### 💡 Others
 
