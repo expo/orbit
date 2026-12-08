@@ -7,6 +7,55 @@
     <description>Most recent changes with links to updates.</description>
     <language>en</language>
     <item>
+      <title>2.10.0</title>
+      <description>
+      <![CDATA[
+      <h3 id="-new-features">🎉 New features</h3>
+      <ul>
+        <li>Add support for re-signing iOS builds for an iPhone or iPad with your Apple ID (free or paid developer account) when they are not provisioned for the device. (<a href="https://github.com/expo/orbit/pull/372">#372</a> by <a href="https://github.com/gabrieldonadel">@gabrieldonadel</a>)</li>
+        <li>Renew apps signed with free Apple IDs automatically before their 7-day profile expires. (<a href="https://github.com/expo/orbit/pull/378">#378</a> by <a href="https://github.com/gabrieldonadel">@gabrieldonadel</a>)</li>
+        <li>Redesign the Debug Menu: filter logs by text or by errors, expand an entry to see its output with JSON in color, and copy or clear the logs. The list updates while commands run. Debug actions write their result to the log, and a click on a system color copies its name. (<a href="https://github.com/expo/orbit/pull/403">#403</a> by <a href="https://github.com/gabrieldonadel">@gabrieldonadel</a>)</li>
+        <li>Add an experimental virtual camera for iOS simulators on macOS. Settings → Experiments turns it on and picks what the camera shows: the Mac's camera, an image, a video or a QR code, with a separate source for the front camera. Apps launched in a booted simulator see a back and a front camera through AVFoundation, including photo capture, QR scanning, movie recording and <code>UIImagePickerController</code>, with no change to their code. (by <a href="https://github.com/gabrieldonadel">@gabrieldonadel</a>)</li>
+        <li>Show the number of remote sessions that start or run in a badge on the menu bar icon, on macOS. (<a href="https://github.com/expo/orbit/pull/396">#396</a> by <a href="https://github.com/brentvatne">@brentvatne</a>)</li>
+        <li>Pair iPhones over Wi-Fi with iOS 27 Remote Device Pairing, then install and launch builds on them without a cable, on macOS and Windows. (<a href="https://github.com/expo/orbit/pull/400">#400</a> by <a href="https://github.com/gabrieldonadel">@gabrieldonadel</a>)</li>
+        <li>Sign in to development builds on iOS simulators and Android emulators with the Orbit account. Orbit adds an approved device code to the launch URL when the app has <code>expo-dev-launcher</code> 58.1.0 or later. A switch in Settings turns it off. (<a href="https://github.com/expo/orbit/pull/414">#414</a> by <a href="https://github.com/gabrieldonadel">@gabrieldonadel</a>)</li>
+      </ul>
+      <h3 id="-bug-fixes">🐛 Bug fixes</h3>
+      <ul>
+        <li>Fix installing and launching builds on an iPhone paired over Wi-Fi from the Windows and Linux app, where the connection to the iPhone failed after the pairing. (<a href="https://github.com/expo/orbit/pull/415">#415</a> by <a href="https://github.com/gabrieldonadel">@gabrieldonadel</a>)</li>
+        <li>Fix a computer paired over Wi-Fi that did not show under Paired Devices on the iPhone when Orbit on another computer was paired with the same iPhone. (<a href="https://github.com/expo/orbit/pull/415">#415</a> by <a href="https://github.com/gabrieldonadel">@gabrieldonadel</a>)</li>
+        <li>Fix the Sign in with Apple ID window on Windows and Linux, where the Cancel and Continue buttons were below the bottom edge of the window. (<a href="https://github.com/expo/orbit/pull/415">#415</a> by <a href="https://github.com/gabrieldonadel">@gabrieldonadel</a>)</li>
+        <li>Ask for local network access on first launch only after the user leaves onboarding, instead of showing the macOS permission prompt over the Onboarding window as soon as Orbit opens. (<a href="https://github.com/expo/orbit/pull/411">#411</a> by <a href="https://github.com/gabrieldonadel">@gabrieldonadel</a>)</li>
+        <li>Keep the macOS local network permission prompt behind "Get Started" on first launch when the popover or the Settings window opens, or when a link opens Orbit, during onboarding. (<a href="https://github.com/expo/orbit/pull/417">#417</a> by <a href="https://github.com/gabrieldonadel">@gabrieldonadel</a>)</li>
+        <li>Open only the selected simulator when Orbit launches DeviceHub (Xcode 27), instead of also restoring windows from DeviceHub's last session, which never finish loading for deleted simulators. (<a href="https://github.com/expo/orbit/pull/401">#401</a> by <a href="https://github.com/gabrieldonadel">@gabrieldonadel</a>)</li>
+        <li>Show the correct OS version for simulators on device-specific runtimes, such as iPhone Duo, which showed <code>27.2.iPhone19.4</code> instead of <code>27.2</code>. (<a href="https://github.com/expo/orbit/pull/404">#404</a> by <a href="https://github.com/gabrieldonadel">@gabrieldonadel</a>)</li>
+        <li>Fix <code>yarn make</code> failing to build the Linux <code>.rpm</code>: <code>wdio-electron-service</code> is now a devDependency, so packaged apps no longer ship its dependencies, which include prebuilt binaries for other platforms that rpmbuild can't strip. This also shrinks the app's <code>node_modules</code> from 193 MB to 45 MB. (<a href="https://github.com/expo/orbit/pull/412">#412</a> by <a href="https://github.com/gabrieldonadel">@gabrieldonadel</a>)</li>
+        <li>Fix the tray icon on Windows having the wrong colour when the taskbar and apps use different light or dark modes. (<a href="https://github.com/expo/orbit/pull/398">#398</a> by <a href="https://github.com/brentvatne">@brentvatne</a>)</li>
+      </ul>
+      <h3 id="-others">💡 Others</h3>
+      <ul>
+        <li>Upgrade <code>electron</code> to 34.5.8, and <code>ipa-resign</code> in the Electron app to 0.0.29 to match the CLI. Electron 33 crashes when it loads the <code>ipa-resign</code> WASM signer. (by <a href="https://github.com/gabrieldonadel">@gabrieldonadel</a>)</li>
+        <li>Run the macOS CLI on the app's own Hermes through hermes-node by default (<code>"hermesCli": "true"</code> in <code>Podfile.properties.json</code>), instead of the <code>pkg</code>-built Node binaries. (<a href="https://github.com/expo/orbit/pull/408">#408</a> by <a href="https://github.com/gabrieldonadel">@gabrieldonadel</a>)</li>
+        <li>Stop selecting the deprecated <code>Build.runtimeVersion</code> GraphQL field. (<a href="https://github.com/expo/orbit/pull/406">#406</a> by <a href="https://github.com/tchayen">@tchayen</a>)</li>
+        <li>Fix the <code>getCurrentLauncher</code> CLI test on Windows, where <code>path.resolve</code> adds a drive letter. (<a href="https://github.com/expo/orbit/pull/405">#405</a> by <a href="https://github.com/gabrieldonadel">@gabrieldonadel</a>)</li>
+        <li>Add an experimental, opt-in macOS build (<code>ORBIT_HERMES_CLI=1 pod install</code>) that runs the CLI on the app's own Hermes through <a href="https://github.com/gabrieldonadel/hermes-node">hermes-node</a> instead of the <code>pkg</code>-built Node binaries, shrinking the CLI in the app from 199 MB to 34 MB. Default builds are unchanged. (<a href="https://github.com/expo/orbit/pull/397">#397</a> by <a href="https://github.com/gabrieldonadel">@gabrieldonadel</a>)</li>
+        <li>Start Expo Simulators sessions without a maximum duration of 30 minutes. A session now gets the maximum duration of the account's plan. (<a href="https://github.com/expo/orbit/pull/395">#395</a> by <a href="https://github.com/brentvatne">@brentvatne</a>)</li>
+        <li>Cache <code>node_modules</code> in the Windows and Linux E2E jobs and in the lint job on CI. (<a href="https://github.com/expo/orbit/pull/418">#418</a> by <a href="https://github.com/gabrieldonadel">@gabrieldonadel</a>)</li>
+      </ul>
+      ]]>
+      </description>
+      <pubDate>2026-12-08</pubDate>
+      <releaseNotesLink>https://github.com/expo/orbit/releases/tag/expo-orbit-v2.10.0</releaseNotesLink>
+      <sparkle:minimumSystemVersion>10.15</sparkle:minimumSystemVersion>
+      <enclosure
+        url="https://github.com/expo/orbit/releases/download/expo-orbit-v2.10.0/expo-orbit.v2.10.0-macos.zip"
+        sparkle:version="49"
+        sparkle:shortVersionString="2.10.0"
+        length="0"
+        type="application/octet-stream"
+      />
+    </item>
+    <item>
       <title>2.9.0</title>
       <description>
       <![CDATA[
