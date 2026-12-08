@@ -6,12 +6,19 @@
 
 ### 🎉 New features
 
+### 🐛 Bug fixes
+
+### 💡 Others
+
+## 2.10.0 — 2026-12-08
+
+### 🎉 New features
+
 - Add support for re-signing iOS builds for an iPhone or iPad with your Apple ID (free or paid developer account) when they are not provisioned for the device. ([#372](https://github.com/expo/orbit/pull/372) by [@gabrieldonadel](https://github.com/gabrieldonadel))
 - Renew apps signed with free Apple IDs automatically before their 7-day profile expires. ([#378](https://github.com/expo/orbit/pull/378) by [@gabrieldonadel](https://github.com/gabrieldonadel))
 - Redesign the Debug Menu: filter logs by text or by errors, expand an entry to see its output with JSON in color, and copy or clear the logs. The list updates while commands run. Debug actions write their result to the log, and a click on a system color copies its name. ([#403](https://github.com/expo/orbit/pull/403) by [@gabrieldonadel](https://github.com/gabrieldonadel))
 - Add an experimental virtual camera for iOS simulators on macOS. Settings → Experiments turns it on and picks what the camera shows: the Mac's camera, an image, a video or a QR code, with a separate source for the front camera. Apps launched in a booted simulator see a back and a front camera through AVFoundation, including photo capture, QR scanning, movie recording and `UIImagePickerController`, with no change to their code. (by [@gabrieldonadel](https://github.com/gabrieldonadel))
 - Show the number of remote sessions that start or run in a badge on the menu bar icon, on macOS. ([#396](https://github.com/expo/orbit/pull/396) by [@brentvatne](https://github.com/brentvatne))
-
 - Pair iPhones over Wi-Fi with iOS 27 Remote Device Pairing, then install and launch builds on them without a cable, on macOS and Windows. ([#400](https://github.com/expo/orbit/pull/400) by [@gabrieldonadel](https://github.com/gabrieldonadel))
 - Sign in to development builds on iOS simulators and Android emulators with the Orbit account. Orbit adds an approved device code to the launch URL when the app has `expo-dev-launcher` 58.1.0 or later. A switch in Settings turns it off. ([#414](https://github.com/expo/orbit/pull/414) by [@gabrieldonadel](https://github.com/gabrieldonadel))
 
