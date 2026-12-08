@@ -8,6 +8,8 @@
 
 ### 🐛 Bug fixes
 
+- Fix the Windows app shipping without `win-export-certificate-and-key`, which made the CLI log `system trust load failed` on every start. The module failed to compile on the `windows-latest` runner and yarn skipped it. (by [@gabrieldonadel](https://github.com/gabrieldonadel))
+
 ### 💡 Others
 
 ## 2.10.0 — 2026-12-08

@@ -57,7 +57,9 @@ jobs:
             | xargs -0 -I {} gh release upload "$GITHUB_REF_NAME" "{}"
 
   build_on_win:
-    runs-on: windows-latest
+    # pinned because windows-latest ships Visual Studio 18, which node-gyp 9
+    # does not recognise, so win-export-certificate-and-key fails to compile.
+    runs-on: windows-2022
     needs: create_release
     # The Azure federated credential for signing only trusts OIDC tokens
     # issued for this repo's "signing" environment.
@@ -80,6 +82,12 @@ jobs:
         run: yarn build
       - name: 🧶 Install electron node modules
         run: yarn install --frozen-lockfile
+        working-directory: apps/menu-bar/electron
+      # yarn only warns when an optional dependency fails to compile, and the
+      # app is then packaged without it.
+      - name: 🔎 Check that win-export-certificate-and-key was built
+        shell: bash
+        run: ls node_modules/win-export-certificate-and-key/build/Release/*.node
         working-directory: apps/menu-bar/electron
       - name: 📦️ Package electron app
         run: yarn package
