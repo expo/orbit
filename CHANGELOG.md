@@ -8,6 +8,7 @@
 
 ### 🐛 Bug fixes
 
+- Fix the tray popover staying blank after first-run onboarding in Electron.
 - Fix the Windows app shipping without `win-export-certificate-and-key`, which made the CLI log `system trust load failed` on every start. The module failed to compile on the `windows-latest` runner and yarn skipped it. ([#420](https://github.com/expo/orbit/pull/420) by [@gabrieldonadel](https://github.com/gabrieldonadel))
 
 ### 💡 Others
