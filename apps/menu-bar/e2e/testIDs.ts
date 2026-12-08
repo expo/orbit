@@ -21,6 +21,7 @@ export const TestIDs = {
   deviceItem: 'device-item',
 
   // Onboarding
+  openOnboardingButton: 'open-onboarding-button',
   onboardingWindow: 'onboarding-window',
   getStartedButton: 'get-started-button',
 

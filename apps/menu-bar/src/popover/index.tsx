@@ -4,9 +4,9 @@ import Core from './Core';
 import { ErrorBoundary, FallbackProps } from './ErrorBoundary';
 import Footer from './Footer';
 import { Text, View } from '../components';
+import Button from '../components/Button';
 import { useSafeDisplayDimensions } from '../hooks/useSafeDisplayDimensions';
 import { DeviceEventEmitter } from '../modules/DeviceEventEmitter';
-import MenuBarModule from '../modules/MenuBarModule';
 import { storage } from '../modules/Storage';
 import { useListDevices } from '../providers/DevicesProvider';
 import { ONBOARDING_COMPLETED_EVENT, hasSeenOnboardingStorageKey } from '../utils/onboarding';
@@ -35,14 +35,20 @@ function Popover(props: Props) {
     return () => listener.remove();
   }, [hasSeenOnboarding]);
 
-  useEffect(() => {
-    if (hasInitialized && hasSeenOnboarding) {
-      MenuBarModule.openPopover();
-    }
-  }, [hasInitialized, hasSeenOnboarding]);
-
   if (!hasInitialized) {
-    return null;
+    return (
+      <View px="medium" py="small">
+        {hasSeenOnboarding ? (
+          <Text>Loading devices…</Text>
+        ) : (
+          <Button
+            title="Open pre-flight checklist"
+            onPress={() => WindowsNavigator.open('Onboarding')}
+            testID="open-onboarding-button"
+          />
+        )}
+      </View>
+    );
   }
 
   return (

@@ -38,10 +38,9 @@ const Onboarding = () => {
 
   const closeOnboarding = () => {
     storage.set(hasSeenOnboardingStorageKey, true);
-    WindowsNavigator.close('Onboarding');
-    // Starts listing devices, which can show the macOS Local Network permission prompt, and
-    // the popover opens once the list is ready (see popover/index.tsx).
+    // Start device discovery after onboarding so the macOS Local Network prompt can appear.
     DeviceEventEmitter.emit(ONBOARDING_COMPLETED_EVENT);
+    WindowsNavigator.close('Onboarding');
   };
 
   const runChecks = useCallback(async ({ force = false }: { force?: boolean } = {}) => {

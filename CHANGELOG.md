@@ -8,6 +8,8 @@
 
 ### 🐛 Bug fixes
 
+- Fix the tray popover staying blank after first-run onboarding in Electron.
+
 ### 💡 Others
 
 ## 2.10.0 — 2026-12-08
