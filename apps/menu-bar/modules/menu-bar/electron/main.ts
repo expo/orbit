@@ -4,6 +4,7 @@ import { app, dialog, BrowserWindow, Menu } from 'electron';
 import os from 'os';
 import path from 'path';
 
+import { setLoginItemEnabled } from './loginItem';
 import spawnCliAsync from './spawnCliAsync';
 import { ElectronMainMenuBarModule } from '../src/types';
 
@@ -57,7 +58,7 @@ const MenuBarModule: ElectronMainMenuBarModule = {
     app.quit();
   },
   setLoginItemEnabled(enabled: boolean) {
-    app.setLoginItemSettings({ openAtLogin: enabled });
+    setLoginItemEnabled(enabled);
     return Promise.resolve();
   },
   // Resolves with the index of the chosen option, and rejects on Cancel, as the macOS module

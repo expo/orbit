@@ -7,6 +7,7 @@ import { registerMainModules } from 'react-native-electron-modules';
 
 import { LocalServer } from './LocalServer';
 import TrayGenerator from './TrayGenerator';
+import { migrateLoginItemAsync } from '../../modules/menu-bar/electron/loginItem';
 import { MainModules } from '../modules/mainRegistry';
 
 // Handle creating/removing shortcuts on Windows when installing/uninstalling.
@@ -91,6 +92,8 @@ app.on('ready', () => {
 
   const server = new LocalServer();
   server.start();
+
+  migrateLoginItemAsync().catch(() => {});
 
   // wdio-electron-service IPC-Bridge hook. Required by the E2E worker's
   // copyOriginalApi step. Loaded AFTER the BrowserWindow is created so the
