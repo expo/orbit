@@ -7,7 +7,7 @@ import {
   WindowsManagerType,
   WindowStyleMask,
 } from '../../../src/modules/WindowManager/types';
-import DeviceEventEmitter from '../DeviceEventEmitter/main';
+import { broadcast } from '../DeviceEventEmitter/main';
 
 const _windowsMap: { [key: string]: BrowserWindow } = {};
 
@@ -40,7 +40,7 @@ const openWindow = async (moduleName: string, options: WindowOptions) => {
       delete _windowsMap[moduleName];
       // The renderer dies without running React cleanup, so this broadcast is
       // how other windows learn the window went away.
-      DeviceEventEmitter.emit(WINDOW_CLOSED_EVENT, moduleName);
+      broadcast(WINDOW_CLOSED_EVENT, moduleName);
     });
     _windowsMap[moduleName] = window;
 

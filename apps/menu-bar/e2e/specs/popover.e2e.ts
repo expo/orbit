@@ -1,9 +1,17 @@
 import { expect } from '@wdio/globals';
+import { execFileSync } from 'node:child_process';
 
-import { byTestId } from '../helpers';
+import { byTestId, isNativeMac } from '../helpers';
 import { TestIDs } from '../testIDs';
 
 describe('Popover', () => {
+  before(() => {
+    if (isNativeMac()) {
+      // Reopening Orbit shows its menu bar popover.
+      execFileSync('open', ['-b', 'dev.expo.orbit']);
+    }
+  });
+
   // On macOS, plain Views (popover-core, builds-section, popover-footer) aren't
   // accessibility elements — only interactive elements appear in the tree.
   // Test using the interactive children instead.
