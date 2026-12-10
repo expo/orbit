@@ -44,7 +44,8 @@ export class ClientManager {
       return new ClientManager(pairRecord, device, lockdownClient);
     } catch (error) {
       usbmuxClient.socket.end();
-      if (isUsbmuxdNotRunningError(error)) {
+      // Socket errors reach us wrapped in a ProtocolClientError, with the original in `error`.
+      if (isUsbmuxdNotRunningError(error) || isUsbmuxdNotRunningError((error as any)?.error)) {
         throw new InternalError(
           'APPLE_DEVICE_USBMUXD_NOT_RUNNING',
           'Lost connection to the Apple device service. Make sure the helper software is installed and running.'
