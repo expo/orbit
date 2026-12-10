@@ -80,6 +80,14 @@ export async function readEmbeddedProvisioningProfileAsync(
   };
 }
 
+function hasEntryWithExtension(dir: string, extension: string): boolean {
+  try {
+    return fs.readdirSync(dir).some((entry) => entry.endsWith(extension));
+  } catch {
+    return false;
+  }
+}
+
 export async function detectAppleAppType(appPath: string): Promise<AppleAppInfo> {
   // iOS/tvOS/watchOS apps have Info.plist at the root, macOS apps nest it under Contents/
   let builtInfoPlistPath = path.join(appPath, 'Info.plist');
@@ -126,6 +134,8 @@ export async function detectAppleAppType(appPath: string): Promise<AppleAppInfo>
     deviceType,
     osType,
     ...(bundleIdentifier ? { bundleIdentifier } : {}),
+    hasExtensions: hasEntryWithExtension(path.join(appPath, 'PlugIns'), '.appex'),
+    hasWatchApp: hasEntryWithExtension(path.join(appPath, 'Watch'), '.app'),
     ...(provisioning ? { provisioning } : {}),
   };
 }

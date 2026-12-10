@@ -2,7 +2,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 
-import { readEmbeddedProvisioningProfileAsync } from '../inspectApp';
+import { detectAppleAppType, readEmbeddedProvisioningProfileAsync } from '../inspectApp';
 
 // A .mobileprovision is a CMS blob with the XML plist inline; wrap a plist in
 // junk bytes the way the real DER framing does.
@@ -71,5 +71,32 @@ describe(readEmbeddedProvisioningProfileAsync, () => {
 
   it('returns undefined when the app has no embedded profile', async () => {
     expect(await readEmbeddedProvisioningProfileAsync(appWithProfile(null))).toBeUndefined();
+  });
+});
+
+describe(detectAppleAppType, () => {
+  function simulatorApp(entries: string[]): string {
+    const app = appWithProfile(null);
+    fs.writeFileSync(
+      path.join(app, 'Info.plist'),
+      '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict>' +
+        '<key>DTPlatformName</key><string>iphonesimulator</string>' +
+        '<key>CFBundleIdentifier</key><string>com.example.app</string>' +
+        '</dict></plist>'
+    );
+    for (const entry of entries) fs.mkdirSync(path.join(app, entry), { recursive: true });
+    return app;
+  }
+
+  it('reports app extensions and a Watch app', async () => {
+    const info = await detectAppleAppType(
+      simulatorApp(['PlugIns/Widget.appex', 'Watch/Companion.app'])
+    );
+    expect(info).toMatchObject({ hasExtensions: true, hasWatchApp: true });
+  });
+
+  it('reports neither for a plain app', async () => {
+    const info = await detectAppleAppType(simulatorApp(['Frameworks/React.framework']));
+    expect(info).toMatchObject({ hasExtensions: false, hasWatchApp: false });
   });
 });
