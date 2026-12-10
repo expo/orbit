@@ -1,4 +1,5 @@
 import { InternalError } from 'common-types';
+import Debug from 'debug';
 import os from 'os';
 import path from 'path';
 
@@ -7,6 +8,24 @@ import { FREE_APP_LIMIT_MESSAGE, freeAppLimitBundleIds } from './freeAppLimit';
 import { ensureDirectory } from '../../../utils/dir';
 import * as devicectl from '../devicectl';
 import * as WirelessAppleDevice from '../remotePairing/WirelessAppleDevice';
+
+const debug = Debug('expo:apple-device:install');
+
+/** The device itself turned the install down: devicectl would get the same answer. */
+const DEVICE_REFUSAL_CODES = new Set([
+  'APPLE_DEVICE_LOCKED',
+  'APPLE_APP_VERIFICATION_FAILED',
+  'APPLE_FREE_APP_LIMIT_REACHED',
+]);
+
+/**
+ * Whether a failed usbmux install should be retried with devicectl: always when usbmux can't
+ * see the device, and on macOS for any failure other than the device refusing the install.
+ */
+function shouldFallBackToDevicectl(error: any): boolean {
+  if (error?.code === 'APPLE_DEVICE_USBMUXD') return true;
+  return process.platform === 'darwin' && !DEVICE_REFUSAL_CODES.has(error?.code);
+}
 
 /** Get the app_delta folder for faster subsequent rebuilds on devices. */
 export function getAppDeltaDirectory(bundleId: string): string {
@@ -71,9 +90,12 @@ export async function installOnDeviceAsync(props: {
           wifiError.code !== 'APPLE_DEVICE_NOT_PAIRED';
       }
     }
-    if (usbmuxError.code === 'APPLE_DEVICE_USBMUXD' && !overWifi) {
-      // Usbmux can only find wireless devices if they are unlocked. Fallback on much slower devicectl.
+    if (!overWifi && shouldFallBackToDevicectl(usbmuxError)) {
+      // Usbmux can only find wireless devices if they are unlocked, and on macOS the
+      // usbmux/lockdown path can fail for reasons devicectl doesn't share (e.g. a lockdown TLS
+      // handshake the device closes). Fallback on much slower devicectl.
       if (devicectl.hasDevicectlEverBeenInstalled()) {
+        debug('Install over usbmux failed, falling back to devicectl: %O', usbmuxError);
         return await devicectl.installAndLaunchAppAsync({ bundle, bundleIdentifier, udid });
       }
     }

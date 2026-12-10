@@ -123,9 +123,9 @@ export function createUsbmuxdNotRunningError(): InternalError {
  * running so callers can guide the user to install the helper software.
  *
  * Using this instead of the raw, synchronous `connectUsbmuxdSocket()` for the
- * initial connection avoids an uncaught exception: the protocol layer's `error`
- * handler throws, so a connection that fails after a `sendMessage` call would
- * otherwise crash the process instead of rejecting a promise.
+ * initial connection reports a missing service before any request is sent, with
+ * guidance for installing it, instead of as a protocol error from the first
+ * `sendMessage` call.
  */
 export function connectUsbmuxdSocketAsync(timeoutMs = 5000): Promise<Socket> {
   return new Promise<Socket>((resolve, reject) => {
