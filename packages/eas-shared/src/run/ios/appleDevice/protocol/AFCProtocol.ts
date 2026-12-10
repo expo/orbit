@@ -9,7 +9,13 @@ import Debug from 'debug';
 import { Socket } from 'net';
 
 import type { ProtocolReaderCallback, ProtocolWriter } from './AbstractProtocol';
-import { ProtocolClient, ProtocolReader, ProtocolReaderFactory } from './AbstractProtocol';
+import {
+  ProtocolClient,
+  ProtocolClientError,
+  ProtocolReader,
+  ProtocolReaderFactory,
+  rejectOnSocketFailure,
+} from './AbstractProtocol';
 import { CommandError } from '../../../../utils/errors';
 
 const debug = Debug('expo:apple-device:protocol:afc');
@@ -357,26 +363,50 @@ export class AFCError extends Error {
 export class AFCProtocolClient extends ProtocolClient {
   private requestId = 0;
   private requestCallbacks: { [key: number]: ProtocolReaderCallback } = {};
+  private socketFailure?: Error;
 
   constructor(socket: Socket) {
     super(socket, new ProtocolReaderFactory(AFCProtocolReader), new AFCProtocolWriter());
 
     const reader = this.readerFactory.create((resp, err) => {
       if (err && err instanceof AFCInternalError) {
-        this.requestCallbacks[err.requestId](resp, err);
+        this.requestCallbacks[err.requestId]?.(resp, err);
       } else if (isErrorStatusResponse(resp)) {
-        this.requestCallbacks[resp.id](resp, new AFCError(AFC_STATUS[resp.data], resp.data));
+        this.requestCallbacks[resp.id]?.(resp, new AFCError(AFC_STATUS[resp.data], resp.data));
       } else {
-        this.requestCallbacks[resp.id](resp);
+        this.requestCallbacks[resp.id]?.(resp);
       }
     });
     socket.on('data', reader.onData);
+    // A socket that errors or closes fails every request still waiting for its response,
+    // instead of leaving them pending forever.
+    const stopWatchingSocket = rejectOnSocketFailure(socket, (error) => {
+      stopWatchingSocket();
+      this.socketFailure = error;
+      const pending = this.requestCallbacks;
+      this.requestCallbacks = {};
+      for (const callback of Object.values(pending)) {
+        callback(null, error);
+      }
+    });
   }
 
   override sendMessage(msg: AFCMessage): Promise<AFCResponse> {
     return new Promise<AFCResponse>((resolve, reject) => {
+      if (this.socketFailure || this.socket.destroyed) {
+        reject(
+          this.socketFailure ??
+            new ProtocolClientError(
+              'The connection to the device is already closed.',
+              new Error('Socket closed'),
+              msg
+            )
+        );
+        return;
+      }
       const requestId = this.requestId++;
       this.requestCallbacks[requestId] = async (resp: any, err?: Error) => {
+        delete this.requestCallbacks[requestId];
         if (err) {
           reject(err);
           return;

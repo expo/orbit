@@ -10,6 +10,9 @@
 
 - Fix the Windows app shipping without `win-export-certificate-and-key`, which made the CLI log `system trust load failed` on every start. The module failed to compile on the `windows-latest` runner and yarn skipped it. ([#420](https://github.com/expo/orbit/pull/420) by [@gabrieldonadel](https://github.com/gabrieldonadel))
 - Fix the tray popover staying blank after first-run onboarding in Electron.
+- On macOS, fall back to `devicectl` when installing on an iPhone or iPad over usbmux fails for any reason other than the device refusing the install (locked, code signature, free app limit). ([#427](https://github.com/expo/orbit/pull/427) by [@gabrieldonadel](https://github.com/gabrieldonadel))
+- Fix installs on an iPhone or iPad exiting silently with code 0 when the device closed the connection mid-request; the request now fails with an error. ([#427](https://github.com/expo/orbit/pull/427) by [@gabrieldonadel](https://github.com/gabrieldonadel))
+- Fix installing on an iPhone or iPad over USB from the macOS app: update hermes-node so the CLI presents the device pairing certificate in the lockdown TLS handshake and accepts the device's own certificate, as on Node ([gabrieldonadel/hermes-node#3](https://github.com/gabrieldonadel/hermes-node/pull/3)). ([#427](https://github.com/expo/orbit/pull/427) by [@gabrieldonadel](https://github.com/gabrieldonadel))
 
 ### 💡 Others
 
