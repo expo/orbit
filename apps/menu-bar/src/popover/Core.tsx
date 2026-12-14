@@ -1266,6 +1266,8 @@ function Core(props: Props) {
                 deviceId: resolvedDeviceId,
                 deviceName,
                 bundleId: appInfo?.bundleIdentifier,
+                hasExtensions: appInfo?.hasExtensions,
+                hasWatchApp: appInfo?.hasWatchApp,
                 launchURL,
                 sourceUri: appURI.startsWith('https://') ? appURI : undefined,
                 onProgress: (step) => {
