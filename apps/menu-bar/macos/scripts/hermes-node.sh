@@ -20,12 +20,12 @@
 set -euo pipefail
 
 HERMES_NODE_REPO=https://github.com/gabrieldonadel/hermes-node.git
-HERMES_NODE_REF=89626b80697d85fd32f32aea2194944475b0eed9
+HERMES_NODE_REF=eb0edda6e23b9b53952238ddac5861a7193631cb
 # sha256 of the SHA256SUMS file in hermes-node's prebuilt-<ref> release
 # (scripts/hermes-prebuilt.sh). Pins the prebuilt binaries to this ref: release
 # assets can be re-uploaded, so they're only used if this matches. Update it
 # with the ref: curl -fsSL <release>/SHA256SUMS | shasum -a 256
-HERMES_NODE_PREBUILT_SHA256=beea9f3765821dad8f9e223e0fd1b591af95ee2dd63e548c2bbf446e5960ad14
+HERMES_NODE_PREBUILT_SHA256=348e75393e18500d5cdece296189921329a56f719b3d0415a7fc149611f9043d
 
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 ROOT="$SCRIPT_DIR/../vendor/hermes-node"
