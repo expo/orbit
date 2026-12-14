@@ -5,7 +5,12 @@
     "rootDir": "src",
     // ts-jest compiles tests with this config; without the jest types every
     // suite fails diagnostics with "Cannot find name 'expect'".
-    "types": ["node", "jest"]
+    "types": ["node", "jest"],
+    // For the EasCertStore tests, which check the p12s against ipa-resign's. `moduleResolution:
+    // node` ignores package exports; jest resolves this through ipa-resign's exports map.
+    "paths": {
+      "ipa-resign/core": ["../../node_modules/ipa-resign/dist/core/index.d.ts"]
+    }
   },
   "include": ["src"],
   "exclude": ["**/__mocks__/*", "**/__tests__/*", "**/*.test.ts"]

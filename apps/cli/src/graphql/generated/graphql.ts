@@ -107,6 +107,11 @@ export type AccountSsoConfigurationData = {
   clientIdentifier: Scalars['String']['input'];
   clientSecret: Scalars['String']['input'];
   issuer: Scalars['String']['input'];
+  /**
+   * The role that a user gets on the account when they join it through SSO. One of VIEW_ONLY or
+   * RUNNER. Defaults to VIEW_ONLY.
+   */
+  newMemberRole?: InputMaybe<Role>;
 };
 
 export enum AccountUploadSessionType {
@@ -296,6 +301,18 @@ export type AppDataInput = {
   privacy?: InputMaybe<Scalars['String']['input']>;
 };
 
+export enum AppDebugSymbolsUploadSource {
+  Dashboard = 'DASHBOARD',
+  EasBuild = 'EAS_BUILD'
+}
+
+export enum AppDebugSymbolsUploadStatus {
+  Failed = 'FAILED',
+  Pending = 'PENDING',
+  Processed = 'PROCESSED',
+  Processing = 'PROCESSING'
+}
+
 export type AppInfoInput = {
   displayName?: InputMaybe<Scalars['String']['input']>;
 };
@@ -396,11 +413,23 @@ export type AppObserveEngagementInput = {
   startTime: Scalars['DateTime']['input'];
 };
 
+export type AppObserveErrorAttributeFilter = {
+  key: Scalars['String']['input'];
+  value: Scalars['String']['input'];
+};
+
 export enum AppObserveErrorBreakdownDimension {
   AppVersion = 'APP_VERSION',
   Country = 'COUNTRY',
   Device = 'DEVICE',
   Os = 'OS'
+}
+
+export enum AppObserveErrorDebugSymbolsSource {
+  /** Uploaded for this app. */
+  App = 'APP',
+  /** Stored by Expo for a binary that many apps ship unchanged, such as the Hermes framework. */
+  Expo = 'EXPO'
 }
 
 /** Filters for the per-group breakdown. Same release/time/platform filters used across Observe. */
@@ -463,11 +492,33 @@ export enum AppObserveErrorKind {
   Other = 'OTHER'
 }
 
+export enum AppObserveErrorNativeSymbolicationBinaryKind {
+  /** A Mach-O binary of an iOS app, which needs a dSYM. */
+  Dsym = 'DSYM',
+  /** The code of an Android build that R8 minified, which needs the R8 mapping file of the build. */
+  R8Mapping = 'R8_MAPPING'
+}
+
+export enum AppObserveErrorNativeSymbolicationStatus {
+  /** Every binary in the trace that needs debug symbols has them, but symbolicating one of them failed or ran out of time, so its frames show as reported. A later view tries again. */
+  Incomplete = 'INCOMPLETE',
+  /** No binary in the trace has debug symbols. */
+  MissingSymbols = 'MISSING_SYMBOLS',
+  /** Not a native crash, the crash report carries no binary UUIDs or R8 mapping ID to match debug symbols with, or no binary in the trace needs debug symbols. */
+  NotApplicable = 'NOT_APPLICABLE',
+  /** Some binaries in the trace have debug symbols. */
+  Partial = 'PARTIAL',
+  /** Every binary in the trace that needs debug symbols has them. */
+  Symbolicated = 'SYMBOLICATED'
+}
+
 export type AppObserveErrorOccurrencesFilter = {
   appBuildNumber?: InputMaybe<Scalars['String']['input']>;
   appEasBuildId?: InputMaybe<Scalars['String']['input']>;
   appUpdateId?: InputMaybe<Scalars['String']['input']>;
   appVersion?: InputMaybe<Scalars['String']['input']>;
+  /** Up to 5 filters combined with AND. Values must match exactly in string form. Use sessionId to filter by session.id. */
+  attributeFilters?: InputMaybe<Array<AppObserveErrorAttributeFilter>>;
   countryCode?: InputMaybe<Scalars['String']['input']>;
   deviceModel?: InputMaybe<Scalars['String']['input']>;
   easClientId?: InputMaybe<Scalars['String']['input']>;
@@ -684,23 +735,30 @@ export type AppObserveFeedbackListFilter = {
   deviceModel?: InputMaybe<Scalars['String']['input']>;
   deviceOsVersion?: InputMaybe<Scalars['String']['input']>;
   easClientId?: InputMaybe<Scalars['String']['input']>;
-  endTime: Scalars['DateTime']['input'];
+  endTime?: InputMaybe<Scalars['DateTime']['input']>;
   environment?: InputMaybe<Scalars['String']['input']>;
   /** Only reports collected under this feedback id. */
   feedbackId?: InputMaybe<Scalars['String']['input']>;
   /** true: only reports with a message; false: only reports with a rating alone. Both when absent. */
   hasMessage?: InputMaybe<Scalars['Boolean']['input']>;
-  /** true: only reports with a rating; false: only reports with a message alone. Both when absent. */
+  /** true: only reports with a rating and its scale; false: only reports without one. Both when absent. */
   hasRating?: InputMaybe<Scalars['Boolean']['input']>;
   isEmbeddedUpdate?: InputMaybe<Scalars['Boolean']['input']>;
   /** Filter to these platforms. */
   platforms?: InputMaybe<Array<AppObservePlatform>>;
   /** Attributes the app attached to the report, such as a route. At most 5, including feedbackId. */
   propertyFilters?: InputMaybe<Array<AppObserveFeedbackPropertyFilter>>;
-  /** Only reports with this rating, a whole number from 0 to 10. */
+  /**
+   * Only reports with this rating. On every scale unless ratingScale is set, so 4 matches both 4 on 1
+   * to 5 and 4 on 1 to 10.
+   */
   rating?: InputMaybe<Scalars['Int']['input']>;
+  /** Only reports rated on this scale. */
+  ratingScale?: InputMaybe<AppObserveFeedbackRatingScaleInput>;
   sessionId?: InputMaybe<Scalars['String']['input']>;
-  startTime: Scalars['DateTime']['input'];
+  startTime?: InputMaybe<Scalars['DateTime']['input']>;
+  /** Only reports with this status. Supports forward pagination only (first and after). */
+  status?: InputMaybe<AppObserveFeedbackReportStatus>;
 };
 
 export type AppObserveFeedbackListOrderBy = {
@@ -716,6 +774,24 @@ export type AppObserveFeedbackPropertyFilter = {
   key: Scalars['String']['input'];
   value: Scalars['String']['input'];
 };
+
+export type AppObserveFeedbackRatingScaleInput = {
+  max: Scalars['Int']['input'];
+  min: Scalars['Int']['input'];
+};
+
+/**
+ * What a project has done with a feedback report. A report starts as NEW, and the statuses have no
+ * fixed order: a report can go from NEW to DONE.
+ */
+export enum AppObserveFeedbackReportStatus {
+  /** No more work is necessary. */
+  Done = 'DONE',
+  /** Nobody acted on the report. */
+  New = 'NEW',
+  /** A project member saw the report, and work remains. */
+  Reviewed = 'REVIEWED'
+}
 
 export type AppObserveFeedbackSummaryInput = {
   appBuildNumber?: InputMaybe<Scalars['String']['input']>;
@@ -1076,7 +1152,7 @@ export type AppObserveUserEventBreakdownInput = {
   isEmbeddedUpdate?: InputMaybe<Scalars['Boolean']['input']>;
   /** Maximum buckets to return, 1 to 100. Defaults to 100. */
   limit?: InputMaybe<Scalars['Int']['input']>;
-  /** Event name. The reserved `exception` name is rejected. */
+  /** Event name. The reserved `exception` and `expo.feedback` names are rejected. */
   name: Scalars['String']['input'];
   /** Filter to these platforms. */
   platforms?: InputMaybe<Array<AppObservePlatform>>;
@@ -1096,7 +1172,7 @@ export type AppObserveUserEventCountsInput = {
   endTime: Scalars['DateTime']['input'];
   environment?: InputMaybe<Scalars['String']['input']>;
   isEmbeddedUpdate?: InputMaybe<Scalars['Boolean']['input']>;
-  /** Event names to count. At most 10; the reserved `exception` name is rejected. */
+  /** Event names to count. At most 10; the reserved `exception` and `expo.feedback` names are rejected. */
   names: Array<Scalars['String']['input']>;
   /** Filter to these platforms. */
   platforms?: InputMaybe<Array<AppObservePlatform>>;
@@ -1115,7 +1191,7 @@ export type AppObserveUserEventListFilter = {
   endTime?: InputMaybe<Scalars['DateTime']['input']>;
   environment?: InputMaybe<Scalars['String']['input']>;
   isEmbeddedUpdate?: InputMaybe<Scalars['Boolean']['input']>;
-  /** Event name. The reserved `exception` name is rejected; errors live in the errors namespace. */
+  /** Event name. The reserved `exception` and `expo.feedback` names are rejected; errors and feedback have their own namespaces. */
   name?: InputMaybe<Scalars['String']['input']>;
   /** Filter to these platforms. */
   platforms?: InputMaybe<Array<AppObservePlatform>>;
@@ -1249,6 +1325,7 @@ export enum AppStoreConnectWorkflowConnectionStatus {
 }
 
 export enum AppUploadSessionType {
+  ObserveDebugSymbols = 'OBSERVE_DEBUG_SYMBOLS',
   ProfileImageUpload = 'PROFILE_IMAGE_UPLOAD'
 }
 
@@ -1468,6 +1545,11 @@ export enum BuildAnnotationType {
   Error = 'ERROR',
   Info = 'INFO',
   Warning = 'WARNING'
+}
+
+export enum BuildBuilder {
+  Gradle = 'GRADLE',
+  Xcode = 'XCODE'
 }
 
 export type BuildCacheInput = {
@@ -1759,14 +1841,11 @@ export type CreateAccessTokenInput = {
   scopes?: InputMaybe<Array<AccessTokenScopeInput>>;
 };
 
-export type CreateAndConfigureRepositoryInput = {
-  appId: Scalars['ID']['input'];
-  installationIdentifier: Scalars['Int']['input'];
-};
-
 export type CreateAndroidDeviceRunSessionInput = {
   /** AVD hardware profile id to use for the emulator (e.g. "pixel_9"). Defaults to "medium_phone". */
   deviceIdentifier?: InputMaybe<Scalars['String']['input']>;
+  /** Experimental. npm version or dist-tag of expo-emulator-capture that the Android emulator preloads (e.g. "0.1.0" or "canary"). */
+  experimentalEmulatorCaptureVersion?: InputMaybe<Scalars['String']['input']>;
   /**
    * Logs to record during the session and upload afterward: emulator-output and device-logcat. Defaults to
    * ["emulator-output"]. An empty list disables recording and uploading both sources. Device-wide logcat can contain
@@ -1878,8 +1957,7 @@ export type CreateDeviceRunSessionInput = {
   /**
    * Stop the session automatically after this many minutes without observed
    * session activity. Must be positive and no greater than the session's maximum
-   * duration (maxRunTimeMinutes when set). Only supported for
-   * agent-device, argent, and Appium sessions. If omitted, the session has no idle
+   * duration (maxRunTimeMinutes when set). If omitted, the session has no idle
    * timeout.
    */
   maxIdleTimeMinutes?: InputMaybe<Scalars['Int']['input']>;
@@ -1897,9 +1975,9 @@ export type CreateDeviceRunSessionInput = {
    */
   name?: InputMaybe<Scalars['String']['input']>;
   /**
-   * Record HTTP(S) traffic from apps on the device for the whole session. iOS only.
-   * HTTPS is decrypted, so recordings contain credentials and cookies in cleartext.
-   * If omitted, no traffic is recorded.
+   * Capture HTTP(S) traffic from apps on the device for live inspection. iOS only.
+   * HTTPS is decrypted, so captured traffic can contain credentials and cookies in cleartext.
+   * If omitted, network capture is disabled.
    */
   networkCapture?: InputMaybe<Scalars['Boolean']['input']>;
   /**
@@ -1908,6 +1986,11 @@ export type CreateDeviceRunSessionInput = {
    * it is asked for. Requires networkCapture.
    */
   networkCaptureFields?: InputMaybe<Array<Scalars['String']['input']>>;
+  /**
+   * Record network capture as a HAR artifact for access after the session. Requires networkCapture.
+   * If omitted, HAR artifact recording is disabled.
+   */
+  networkCaptureRecording?: InputMaybe<Scalars['Boolean']['input']>;
   /**
    * Expo or development-client URL to open after launching the installed application. Requires
    * buildId, applicationArchiveUrl, or expoGo.
@@ -2007,7 +2090,7 @@ export type CreateGitHubRepositorySettingsInput = {
 
 export type CreateIosDeviceRunSessionInput = {
   /**
-   * Simulator device name or UDID to use for the session (e.g. "iPhone 17 Pro"). Defaults to
+   * Simulator device name to use for the session (e.g. "iPhone 17 Pro"). Defaults to
    * "iPhone 17".
    */
   deviceIdentifier?: InputMaybe<Scalars['String']['input']>;
@@ -2081,6 +2164,17 @@ export type CreateWorkflowDeviceTestCaseResultsInput = {
   workflowJobId: Scalars['ID']['input'];
 };
 
+/** How long the credential that authenticated a request lives */
+export enum CredentialLifetime {
+  /** A session or an access token, scoped or not. The actor holds it and can revoke it. */
+  LongLived = 'LONG_LIVED',
+  /**
+   * A token that is handed to a build or workflow job, such as its EXPO_TOKEN. It expires on its
+   * own.
+   */
+  ShortLived = 'SHORT_LIVED'
+}
+
 export type CustomBuildConfigInput = {
   path: Scalars['String']['input'];
 };
@@ -2116,6 +2210,19 @@ export type DeploymentFilterInput = {
   channel?: InputMaybe<Scalars['String']['input']>;
   runtimeVersion?: InputMaybe<Scalars['String']['input']>;
 };
+
+/**
+ * Why a client stopped a session, as reported by that client. Recorded for analytics only
+ * and never used for authorization.
+ */
+export enum DeviceRunSessionClientStopReason {
+  /** The client stopped the session after a local failure. */
+  ClientError = 'CLIENT_ERROR',
+  /** The client gave up waiting for the session to be ready. */
+  ClientStartupTimeout = 'CLIENT_STARTUP_TIMEOUT',
+  /** A person or an agent asked for the stop. */
+  UserStopped = 'USER_STOPPED'
+}
 
 /**
  * Where the virtual device's proxied network traffic exits to the internet. When
@@ -2277,6 +2384,7 @@ export enum EntityTypeName {
   LogRocketProjectEntity = 'LogRocketProjectEntity',
   PostHogOrganizationConnectionEntity = 'PostHogOrganizationConnectionEntity',
   PostHogProjectEntity = 'PostHogProjectEntity',
+  SnapbackDeploymentEntity = 'SnapbackDeploymentEntity',
   SupabaseConnectionEntity = 'SupabaseConnectionEntity',
   SupabaseProjectEntity = 'SupabaseProjectEntity',
   UserInvitationEntity = 'UserInvitationEntity',
@@ -2334,6 +2442,11 @@ export type ExitInterviewFeedbackInput = {
 
 export type ExitInterviewMessageInput = {
   content: Scalars['String']['input'];
+  /**
+   * English translation of content, for the Slack transcript. Omitted when
+   * content is already in English.
+   */
+  englishTranslation?: InputMaybe<Scalars['String']['input']>;
   role: ExitInterviewMessageRole;
 };
 
@@ -2374,6 +2487,10 @@ export type ExpoGoRepackInput = {
   ascAppId: Scalars['String']['input'];
   bundleId: Scalars['String']['input'];
   sdkVersion?: InputMaybe<Scalars['String']['input']>;
+};
+
+export type ExpoServicesAppNotificationRegistrationInput = {
+  expoPushToken: Scalars['String']['input'];
 };
 
 export enum Feature {
@@ -2736,6 +2853,8 @@ export enum NotificationEvent {
   BuildErrored = 'BUILD_ERRORED',
   BuildLimitThresholdExceeded = 'BUILD_LIMIT_THRESHOLD_EXCEEDED',
   BuildPlanCreditThresholdExceeded = 'BUILD_PLAN_CREDIT_THRESHOLD_EXCEEDED',
+  MyWorkflowRunComplete = 'MY_WORKFLOW_RUN_COMPLETE',
+  MyWorkflowRunErrored = 'MY_WORKFLOW_RUN_ERRORED',
   SubmissionComplete = 'SUBMISSION_COMPLETE',
   SubmissionErrored = 'SUBMISSION_ERRORED',
   Test = 'TEST'
@@ -2743,6 +2862,7 @@ export enum NotificationEvent {
 
 export enum NotificationType {
   Email = 'EMAIL',
+  ExpoServicesAppPush = 'EXPO_SERVICES_APP_PUSH',
   Web = 'WEB'
 }
 
@@ -2875,6 +2995,12 @@ export enum RealtimeLogsTargetType {
   Build = 'BUILD',
   JobRun = 'JOB_RUN'
 }
+
+export type RegisterObserveDebugSymbolsUploadInput = {
+  /** Key returned by an OBSERVE_DEBUG_SYMBOLS upload session. */
+  bucketKey: Scalars['String']['input'];
+  filename: Scalars['String']['input'];
+};
 
 export enum RequestMethod {
   Delete = 'DELETE',
@@ -3060,6 +3186,20 @@ export type SetupPostHogProjectInput = {
   posthogOrganizationConnectionId: Scalars['ID']['input'];
 };
 
+export enum SnapbackAccessTokenScope {
+  /** The environment, and the deletion of the whole app */
+  App = 'APP',
+  /** The deployments, releases, rollbacks and reads of one environment */
+  Environment = 'ENVIRONMENT'
+}
+
+export enum SnapbackDeploymentStatus {
+  /** The environment was deleted with its data; a later deploy creates it again */
+  Deleted = 'DELETED',
+  Failed = 'FAILED',
+  Live = 'LIVE'
+}
+
 export type SourceMapGroup = {
   android?: InputMaybe<SourceMapSourceInput>;
   ios?: InputMaybe<SourceMapSourceInput>;
@@ -3121,6 +3261,7 @@ export enum StatuspageIncidentStatus {
 /** Name of a service monitored by Expo status page. */
 export enum StatuspageServiceName {
   EasBuild = 'EAS_BUILD',
+  EasSimulator = 'EAS_SIMULATOR',
   EasSubmit = 'EAS_SUBMIT',
   EasUpdate = 'EAS_UPDATE',
   EasWorkflows = 'EAS_WORKFLOWS',
@@ -3688,6 +3829,7 @@ export enum WorkflowJobStatus {
 
 export enum WorkflowJobType {
   Agent = 'AGENT',
+  Appdrop = 'APPDROP',
   AppleDeviceRegistrationRequest = 'APPLE_DEVICE_REGISTRATION_REQUEST',
   BranchDelete = 'BRANCH_DELETE',
   Build = 'BUILD',
@@ -3698,6 +3840,7 @@ export enum WorkflowJobType {
   Fingerprint = 'FINGERPRINT',
   GetBuild = 'GET_BUILD',
   GithubComment = 'GITHUB_COMMENT',
+  GithubPullRequest = 'GITHUB_PULL_REQUEST',
   MaestroCloud = 'MAESTRO_CLOUD',
   MaestroTest = 'MAESTRO_TEST',
   Repack = 'REPACK',
@@ -3797,6 +3940,9 @@ export enum WorkflowRunTriggerEventType {
   AppStoreConnectExternalBetaStateChanged = 'APP_STORE_CONNECT_EXTERNAL_BETA_STATE_CHANGED',
   EasSubmit = 'EAS_SUBMIT',
   ExpoLaunch = 'EXPO_LAUNCH',
+  GithubIssueCommentCreated = 'GITHUB_ISSUE_COMMENT_CREATED',
+  GithubIssueCommentDeleted = 'GITHUB_ISSUE_COMMENT_DELETED',
+  GithubIssueCommentEdited = 'GITHUB_ISSUE_COMMENT_EDITED',
   GithubPullRequestBaseRefChanged = 'GITHUB_PULL_REQUEST_BASE_REF_CHANGED',
   GithubPullRequestCommentCreated = 'GITHUB_PULL_REQUEST_COMMENT_CREATED',
   GithubPullRequestCommentDeleted = 'GITHUB_PULL_REQUEST_COMMENT_DELETED',
@@ -3810,6 +3956,7 @@ export enum WorkflowRunTriggerEventType {
   GithubPush = 'GITHUB_PUSH',
   GithubRefDelete = 'GITHUB_REF_DELETE',
   Manual = 'MANUAL',
+  ObserveErrorOccurrence = 'OBSERVE_ERROR_OCCURRENCE',
   ObserveNewError = 'OBSERVE_NEW_ERROR',
   RepackExpoGo = 'REPACK_EXPO_GO',
   Schedule = 'SCHEDULE',
@@ -3849,6 +3996,49 @@ export type WorkflowsInsightsTimespanInput = {
   end: Scalars['DateTime']['input'];
   start: Scalars['DateTime']['input'];
 };
+
+export type GetPrimaryAccountQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type GetPrimaryAccountQuery = { __typename?: 'RootQuery', meUserActor?: { __typename?: 'SSOUser', id: string, primaryAccount: { __typename?: 'Account', id: string } } | { __typename?: 'User', id: string, primaryAccount: { __typename?: 'Account', id: string } } | null };
+
+export type GetAppleCertificateBackupsQueryVariables = Exact<{
+  accountId: Scalars['String']['input'];
+}>;
+
+
+export type GetAppleCertificateBackupsQuery = { __typename?: 'RootQuery', account: { __typename?: 'AccountQuery', byId: { __typename?: 'Account', id: string, appleDistributionCertificates: Array<{ __typename?: 'AppleDistributionCertificate', id: string, developerPortalIdentifier?: string | null, certificateP12?: string | null, certificatePassword?: string | null, validityNotAfter: any, appleTeam?: { __typename?: 'AppleTeam', id: string, appleTeamIdentifier: string } | null }> } } };
+
+export type GetAppleCertificateBackupIdsQueryVariables = Exact<{
+  accountId: Scalars['String']['input'];
+}>;
+
+
+export type GetAppleCertificateBackupIdsQuery = { __typename?: 'RootQuery', account: { __typename?: 'AccountQuery', byId: { __typename?: 'Account', id: string, appleDistributionCertificates: Array<{ __typename?: 'AppleDistributionCertificate', id: string, developerPortalIdentifier?: string | null, appleTeam?: { __typename?: 'AppleTeam', id: string, appleTeamIdentifier: string } | null }> } } };
+
+export type GetAppleTeamByIdentifierQueryVariables = Exact<{
+  accountId: Scalars['String']['input'];
+  appleTeamIdentifier?: InputMaybe<Scalars['String']['input']>;
+}>;
+
+
+export type GetAppleTeamByIdentifierQuery = { __typename?: 'RootQuery', account: { __typename?: 'AccountQuery', byId: { __typename?: 'Account', id: string, appleTeams: Array<{ __typename?: 'AppleTeam', id: string }> } } };
+
+export type CreateAppleTeamMutationVariables = Exact<{
+  appleTeamInput: AppleTeamInput;
+  accountId: Scalars['ID']['input'];
+}>;
+
+
+export type CreateAppleTeamMutation = { __typename?: 'RootMutation', appleTeam: { __typename?: 'AppleTeamMutation', createAppleTeam: { __typename?: 'AppleTeam', id: string } } };
+
+export type CreateAppleCertificateBackupMutationVariables = Exact<{
+  appleDistributionCertificateInput: AppleDistributionCertificateInput;
+  accountId: Scalars['ID']['input'];
+}>;
+
+
+export type CreateAppleCertificateBackupMutation = { __typename?: 'RootMutation', appleDistributionCertificate: { __typename?: 'AppleDistributionCertificateMutation', createAppleDistributionCertificate?: { __typename?: 'AppleDistributionCertificate', id: string } | null } };
 
 export type GetAppBuildForUpdateQueryVariables = Exact<{
   appId: Scalars['String']['input'];
@@ -3933,6 +4123,86 @@ export const RemoteSimulatorBuildFragmentDoc = gql`
   runtime {
     id
     version
+  }
+}
+    `;
+export const GetPrimaryAccountDocument = gql`
+    query getPrimaryAccount {
+  meUserActor {
+    id
+    primaryAccount {
+      id
+    }
+  }
+}
+    `;
+export const GetAppleCertificateBackupsDocument = gql`
+    query getAppleCertificateBackups($accountId: String!) {
+  account {
+    byId(accountId: $accountId) {
+      id
+      appleDistributionCertificates {
+        id
+        developerPortalIdentifier
+        certificateP12
+        certificatePassword
+        validityNotAfter
+        appleTeam {
+          id
+          appleTeamIdentifier
+        }
+      }
+    }
+  }
+}
+    `;
+export const GetAppleCertificateBackupIdsDocument = gql`
+    query getAppleCertificateBackupIds($accountId: String!) {
+  account {
+    byId(accountId: $accountId) {
+      id
+      appleDistributionCertificates {
+        id
+        developerPortalIdentifier
+        appleTeam {
+          id
+          appleTeamIdentifier
+        }
+      }
+    }
+  }
+}
+    `;
+export const GetAppleTeamByIdentifierDocument = gql`
+    query getAppleTeamByIdentifier($accountId: String!, $appleTeamIdentifier: String) {
+  account {
+    byId(accountId: $accountId) {
+      id
+      appleTeams(appleTeamIdentifier: $appleTeamIdentifier) {
+        id
+      }
+    }
+  }
+}
+    `;
+export const CreateAppleTeamDocument = gql`
+    mutation createAppleTeam($appleTeamInput: AppleTeamInput!, $accountId: ID!) {
+  appleTeam {
+    createAppleTeam(appleTeamInput: $appleTeamInput, accountId: $accountId) {
+      id
+    }
+  }
+}
+    `;
+export const CreateAppleCertificateBackupDocument = gql`
+    mutation createAppleCertificateBackup($appleDistributionCertificateInput: AppleDistributionCertificateInput!, $accountId: ID!) {
+  appleDistributionCertificate {
+    createAppleDistributionCertificate(
+      appleDistributionCertificateInput: $appleDistributionCertificateInput
+      accountId: $accountId
+    ) {
+      id
+    }
   }
 }
     `;
@@ -4157,6 +4427,24 @@ const defaultWrapper: SdkFunctionWrapper = (action, _operationName, _operationTy
 
 export function getSdk(client: GraphQLClient, withWrapper: SdkFunctionWrapper = defaultWrapper) {
   return {
+    getPrimaryAccount(variables?: GetPrimaryAccountQueryVariables, requestHeaders?: GraphQLClientRequestHeaders): Promise<GetPrimaryAccountQuery> {
+      return withWrapper((wrappedRequestHeaders) => client.request<GetPrimaryAccountQuery>(GetPrimaryAccountDocument, variables, {...requestHeaders, ...wrappedRequestHeaders}), 'getPrimaryAccount', 'query', variables);
+    },
+    getAppleCertificateBackups(variables: GetAppleCertificateBackupsQueryVariables, requestHeaders?: GraphQLClientRequestHeaders): Promise<GetAppleCertificateBackupsQuery> {
+      return withWrapper((wrappedRequestHeaders) => client.request<GetAppleCertificateBackupsQuery>(GetAppleCertificateBackupsDocument, variables, {...requestHeaders, ...wrappedRequestHeaders}), 'getAppleCertificateBackups', 'query', variables);
+    },
+    getAppleCertificateBackupIds(variables: GetAppleCertificateBackupIdsQueryVariables, requestHeaders?: GraphQLClientRequestHeaders): Promise<GetAppleCertificateBackupIdsQuery> {
+      return withWrapper((wrappedRequestHeaders) => client.request<GetAppleCertificateBackupIdsQuery>(GetAppleCertificateBackupIdsDocument, variables, {...requestHeaders, ...wrappedRequestHeaders}), 'getAppleCertificateBackupIds', 'query', variables);
+    },
+    getAppleTeamByIdentifier(variables: GetAppleTeamByIdentifierQueryVariables, requestHeaders?: GraphQLClientRequestHeaders): Promise<GetAppleTeamByIdentifierQuery> {
+      return withWrapper((wrappedRequestHeaders) => client.request<GetAppleTeamByIdentifierQuery>(GetAppleTeamByIdentifierDocument, variables, {...requestHeaders, ...wrappedRequestHeaders}), 'getAppleTeamByIdentifier', 'query', variables);
+    },
+    createAppleTeam(variables: CreateAppleTeamMutationVariables, requestHeaders?: GraphQLClientRequestHeaders): Promise<CreateAppleTeamMutation> {
+      return withWrapper((wrappedRequestHeaders) => client.request<CreateAppleTeamMutation>(CreateAppleTeamDocument, variables, {...requestHeaders, ...wrappedRequestHeaders}), 'createAppleTeam', 'mutation', variables);
+    },
+    createAppleCertificateBackup(variables: CreateAppleCertificateBackupMutationVariables, requestHeaders?: GraphQLClientRequestHeaders): Promise<CreateAppleCertificateBackupMutation> {
+      return withWrapper((wrappedRequestHeaders) => client.request<CreateAppleCertificateBackupMutation>(CreateAppleCertificateBackupDocument, variables, {...requestHeaders, ...wrappedRequestHeaders}), 'createAppleCertificateBackup', 'mutation', variables);
+    },
     getAppBuildForUpdate(variables: GetAppBuildForUpdateQueryVariables, requestHeaders?: GraphQLClientRequestHeaders): Promise<GetAppBuildForUpdateQuery> {
       return withWrapper((wrappedRequestHeaders) => client.request<GetAppBuildForUpdateQuery>(GetAppBuildForUpdateDocument, variables, {...requestHeaders, ...wrappedRequestHeaders}), 'getAppBuildForUpdate', 'query', variables);
     },

@@ -3,6 +3,8 @@ import fs from 'fs';
 import { resignIpaAsync } from 'ipa-resign';
 import path from 'path';
 
+import { createEasCertStore } from '../api/EasCertStore';
+
 type ResignIpaOptions = {
   ipa: string;
   udid: string;
@@ -32,6 +34,9 @@ export async function resignIpaCommandAsync(options: ResignIpaOptions) {
     // in-process WASM signer. macOS keeps ipa-resign's default (native zsign,
     // or APPLE_RESIGN_SIGNER when set).
     signer: process.platform === 'darwin' ? undefined : 'wasm',
+    // Restore the development certificate from the Expo account instead of minting one that
+    // revokes the certificate another machine signs with, and back up a newly minted one.
+    remoteCertStore: createEasCertStore(),
     onProgress: (step, detail) => {
       console.log(`step: ${step}${detail ? ` (${detail})` : ''}`);
     },

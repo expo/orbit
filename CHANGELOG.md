@@ -6,6 +6,8 @@
 
 ### 🎉 New features
 
+- Back up the Apple development certificate that Orbit creates to resign apps to your Expo account, and restore it from there, as the Expo web signer does. Resigning on another computer then reuses the certificate instead of creating a new one, which on a free Apple ID revokes the certificate the first computer signs with. `ORBIT_EAS_CERT_BACKUP=0` turns the backup off. (by [@gabrieldonadel](https://github.com/gabrieldonadel))
+
 ### 🐛 Bug fixes
 
 - Fix the Windows app shipping without `win-export-certificate-and-key`, which made the CLI log `system trust load failed` on every start. The module failed to compile on the `windows-latest` runner and yarn skipped it. ([#420](https://github.com/expo/orbit/pull/420) by [@gabrieldonadel](https://github.com/gabrieldonadel))
