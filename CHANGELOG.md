@@ -14,6 +14,7 @@
 - Fix installs on an iPhone or iPad exiting silently with code 0 when the device closed the connection mid-request; the request now fails with an error. ([#427](https://github.com/expo/orbit/pull/427) by [@gabrieldonadel](https://github.com/gabrieldonadel))
 - Fix installing on an iPhone or iPad over USB from the macOS app: update hermes-node so the CLI presents the device pairing certificate in the lockdown TLS handshake and accepts the device's own certificate, as on Node ([gabrieldonadel/hermes-node#3](https://github.com/gabrieldonadel/hermes-node/pull/3)). ([#427](https://github.com/expo/orbit/pull/427) by [@gabrieldonadel](https://github.com/gabrieldonadel))
 - Fix resigning an app for a physical iPhone or iPad taking about a minute in the macOS app: update `ipa-resign` to 0.0.30, which no longer obfuscates the zip library's CRC-32, so repacking the IPA on Hermes drops from ~60s to a few seconds. ([#427](https://github.com/expo/orbit/pull/427) by [@gabrieldonadel](https://github.com/gabrieldonadel))
+- Ship `ipa-resign`'s `anisette-emu.node` with the macOS CLI, so Apple ID sign-in and resigned app renewals can fall back to an emulated Mac when macOS 27 refuses Orbit's anisette helper. ([#427](https://github.com/expo/orbit/pull/427) by [@gabrieldonadel](https://github.com/gabrieldonadel))
 
 ### 💡 Others
 
