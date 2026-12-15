@@ -11,6 +11,7 @@
 - Fix the Windows app shipping without `win-export-certificate-and-key`, which made the CLI log `system trust load failed` on every start. The module failed to compile on the `windows-latest` runner and yarn skipped it. ([#420](https://github.com/expo/orbit/pull/420) by [@gabrieldonadel](https://github.com/gabrieldonadel))
 - Fix the tray popover staying blank after first-run onboarding in Electron.
 - Fix the "Install without them" fallback never being offered when resigning an app with extensions or a Watch app hits the free-team App ID limit or an unsupported nested bundle. ([#422](https://github.com/expo/orbit/pull/422) by [@gabrieldonadel](https://github.com/gabrieldonadel))
+- Fix installing and resigning apps for an iPhone or iPad on macOS: fall back to `devicectl` when usbmux installs fail (and no longer exit silently when the device drops the connection), repack resigned IPAs in seconds instead of about a minute with `ipa-resign` 0.0.30, and fix Apple ID sign-in and app renewals on macOS 27 by shipping `ipa-resign`'s `anisette-emu.node` and updating hermes-node ([gabrieldonadel/hermes-node#3](https://github.com/gabrieldonadel/hermes-node/pull/3), [#4](https://github.com/gabrieldonadel/hermes-node/pull/4), [#5](https://github.com/gabrieldonadel/hermes-node/pull/5)). ([#427](https://github.com/expo/orbit/pull/427) by [@gabrieldonadel](https://github.com/gabrieldonadel))
 
 ### 💡 Others
 

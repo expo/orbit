@@ -5,7 +5,8 @@
 #                      app's hermesvm.framework (@rpath, Contents/Frameworks)
 #   orbit-cli.hbc      the CLI (apps/cli/build) bundled with esbuild and
 #                      precompiled to Hermes bytecode
-#   bin/               ipa-resign's anisette and zsign helpers
+#   bin/               ipa-resign's anisette and zsign helpers, and its
+#                      anisette-emu.node emulated-Mac fallback
 #   node_modules/      macos-export-certificate-and-key, with its N-API addon
 #                      built for ARCHS, and `bindings`, which loads it
 #
@@ -84,6 +85,11 @@ done
 echo "[orbit-cli] copying ipa-resign helpers"
 IPA_RESIGN=$(cd "$REPO_ROOT" && node -p "path.dirname(require.resolve('ipa-resign/package.json'))")
 cp "$IPA_RESIGN/bin/anisette" "$IPA_RESIGN/bin/zsign" "$DIST/bin/"
+# The emulated-Mac anisette that ipa-resign falls back to when AOSKit refuses
+# the helper (macOS 27). It is a universal N-API addon that ipa-resign dlopens
+# from ORBIT_HELPER_BIN_DIR; without it the fallback is the WASM build, which
+# does not run on Hermes, and Apple ID sign-in fails.
+cp "$IPA_RESIGN/bin/anisette-emu.node" "$DIST/bin/"
 
 rm -rf "$WORK"
 echo "[orbit-cli] wrote $DIST"

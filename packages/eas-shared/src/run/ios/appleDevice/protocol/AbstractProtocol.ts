@@ -21,8 +21,49 @@ export class ProtocolClientError extends CommandError {
     public error: Error,
     public protocolMessage?: any
   ) {
-    super(msg);
+    super('APPLE_DEVICE_PROTOCOL', msg);
   }
+}
+
+/**
+ * Reject a request whose socket errors or closes before it is answered. Without this, a peer
+ * that closes the connection (e.g. a TLS handshake the device gives up on) leaves the request
+ * pending forever: nothing keeps the event loop alive, and the process exits 0 mid-operation.
+ * Returns a function that stops listening.
+ */
+export function rejectOnSocketFailure(
+  socket: Socket,
+  onFailure: (error: ProtocolClientError) => void,
+  protocolMessage?: any
+): () => void {
+  const onError = (error: Error) => {
+    debug('Unexpected protocol socket error encountered: %s', error);
+    onFailure(
+      new ProtocolClientError(
+        `Unexpected protocol error encountered: ${error.message}`,
+        error,
+        protocolMessage
+      )
+    );
+  };
+  const onClosed = () => {
+    debug('Protocol socket closed before a response was received');
+    onFailure(
+      new ProtocolClientError(
+        'The device closed the connection before responding.',
+        new Error('Socket closed'),
+        protocolMessage
+      )
+    );
+  };
+  socket.on('error', onError);
+  socket.on('end', onClosed);
+  socket.on('close', onClosed);
+  return () => {
+    socket.removeListener('error', onError);
+    socket.removeListener('end', onClosed);
+    socket.removeListener('close', onClosed);
+  };
 }
 
 export type ProtocolReaderCallback = (resp: any, err?: Error) => void;
@@ -124,40 +165,47 @@ export abstract class ProtocolClient<MessageType = any> {
     msg: MessageType,
     callback?: (response: ResponseType, resolve: any, reject: any) => void
   ): Promise<CallbackType | ResponseType> {
-    const onError = (error: Error) => {
-      debug('Unexpected protocol socket error encountered: %s', error);
-      throw new ProtocolClientError(
-        `Unexpected protocol error encountered: ${error.message}`,
-        error,
-        msg
-      );
-    };
-
     return new Promise<ResponseType | CallbackType>((resolve, reject) => {
+      const socket = this.socket;
+      let stopWatchingSocket = () => {};
+      const cleanup = () => {
+        socket.removeListener('data', reader.onData);
+        stopWatchingSocket();
+      };
+      const settleResolve = (value: any) => {
+        cleanup();
+        resolve(value);
+      };
+      const settleReject = (error: Error) => {
+        cleanup();
+        reject(error);
+      };
+
       const reader = this.readerFactory.create(async (response: ResponseType, error?: Error) => {
         if (error) {
-          reject(error);
+          settleReject(error);
           return;
         }
         if (callback) {
-          callback(
-            response,
-            (value: any) => {
-              this.socket.removeListener('data', reader.onData);
-              this.socket.removeListener('error', onError);
-              resolve(value);
-            },
-            reject
-          );
+          callback(response, settleResolve, settleReject);
         } else {
-          this.socket.removeListener('data', reader.onData);
-          this.socket.removeListener('error', onError);
-          resolve(response);
+          settleResolve(response);
         }
       });
-      this.socket.on('data', reader.onData);
-      this.socket.on('error', onError);
-      this.writer.write(this.socket, msg);
+
+      if (socket.destroyed) {
+        settleReject(
+          new ProtocolClientError(
+            'The connection to the device is already closed.',
+            new Error('Socket closed'),
+            msg
+          )
+        );
+        return;
+      }
+      socket.on('data', reader.onData);
+      stopWatchingSocket = rejectOnSocketFailure(socket, settleReject, msg);
+      this.writer.write(socket, msg);
     });
   }
 }
