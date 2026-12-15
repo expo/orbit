@@ -22,6 +22,7 @@ export async function authenticateAsync(type: 'signup' | 'login') {
       throw new Error('session_secret is missing in auth redirect query');
     }
 
-    saveSessionSecret(sessionSecret);
+    // Awaited so that a CLI command run right after this already has the session.
+    await saveSessionSecret(sessionSecret);
   }
 }

@@ -73,6 +73,38 @@ describe(describeResignError, () => {
     expect(copy.message).toContain('• Work MacBook — ID CERT1');
   });
 
+  it.each([
+    ['signed-out', /because you aren’t signed in to Expo/, /you can sign in first/],
+    ['unavailable', /because Expo didn’t answer/, /you can try again first/],
+  ] as const)(
+    'says the Expo backup could not be checked when the conflict is `%s`',
+    (certBackup, because, remedy) => {
+      const copy = describeResignError(
+        new InternalError('APPLE_DEV_CERT_CONFLICT', 'Apple already has a development cert.', {
+          certsToRevoke: [{ id: 'CERT1', name: 'Work MacBook' }],
+          certBackup,
+        })
+      );
+      expect(copy.title).toBe('Certificate needs your attention');
+      expect(copy.message).toMatch(/couldn’t check your Expo account for a backup/);
+      expect(copy.message).toMatch(because);
+      expect(copy.message).toMatch(remedy);
+      expect(copy.message).toMatch(/Renew now/);
+      expect(copy.message).toContain('• Work MacBook — ID CERT1');
+    }
+  );
+
+  it('keeps the approval copy when the Expo backup was checked', () => {
+    const copy = describeResignError(
+      new InternalError('APPLE_DEV_CERT_CONFLICT', 'Apple already has a development cert.', {
+        certsToRevoke: [{ id: 'CERT1' }],
+        certBackup: 'checked',
+      })
+    );
+    expect(copy.title).toBe('Certificate needs your approval');
+    expect(copy.message).toMatch(/Orbit has to revoke it/);
+  });
+
   it('points a dev certificate that cannot be revoked here to Xcode or the portal', () => {
     const copy = describeResignError(
       new InternalError(

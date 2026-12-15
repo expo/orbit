@@ -26,7 +26,13 @@ import {
   updateResignedApp,
   upsertResignedApp,
 } from '../modules/ResignedApps';
-import { getUserPreferences, storage } from '../modules/Storage';
+import {
+  getUserPreferences,
+  hasShownCertBackupNotice,
+  markCertBackupNoticeShown,
+  sessionSecretStorageKey,
+  storage,
+} from '../modules/Storage';
 import { WINDOW_CLOSED_EVENT } from '../modules/WindowManager/events';
 import {
   APPLE_APP_IDS_DONE_EVENT,
@@ -34,8 +40,16 @@ import {
   AppleAppIdsEmitter,
 } from '../utils/appleAppIdsEvents';
 import { AppleAuthCompletedEvent, waitForAppleAuthCompleteAsync } from '../utils/appleAuthEvents';
+import { authenticateAsync } from '../utils/auth';
+import {
+  CERT_BACKUP_NOTICE_MESSAGE,
+  CERT_BACKUP_NOTICE_TITLE,
+  certBackupCheckFromError,
+} from '../utils/certBackup';
 import {
   CERT_REVOKE_CONFIRM_LABEL,
+  CERT_REVOKE_SIGN_IN_LABEL,
+  certRevokeAlternativeLabel,
   certRevokePromptMessage,
   certRevokePromptTitle,
   certsToRevokeFromError,
@@ -47,6 +61,7 @@ import {
   stripPromptTitle,
 } from '../utils/nestedBundles';
 import { describeResignError } from '../utils/resignErrorCopy';
+import { runExclusive } from '../utils/resignQueue';
 import { WindowsNavigator } from '../windows';
 import { openSettingsPane } from '../windows/settingsPane';
 
@@ -58,13 +73,16 @@ export type ResignCliResult = {
   bundleId: string;
   profileExpiresAt: string;
   strippedEntitlements?: string[];
+  /** This resign saved a new signing certificate, with its key, to the Expo account. */
+  certBackedUp?: boolean;
 };
 
 export type ResignProgressListener = (step: string, detail?: string) => void;
 
 /**
  * Run the `resign-ipa` CLI command. Shared by the interactive resign flow and
- * the automatic 7-day renewal engine.
+ * the automatic 7-day renewal engine. Resigns must not run in parallel: call it
+ * inside `runExclusive` (utils/resignQueue), as both of those do.
  */
 export async function runResignCliAsync(opts: {
   ipaPath: string;
@@ -94,6 +112,11 @@ export async function runResignCliAsync(opts: {
   if (opts.stripExtensions) args.push('--strip-extensions');
   if (opts.allowCertRevoke?.length) {
     args.push('--allow-cert-revoke', opts.allowCertRevoke.join(','));
+  }
+  // A flag and not the `envVars` user default: Settings rewrites that whole map for the
+  // Android SDK path.
+  if (getUserPreferences().backUpSigningCertificate === false) {
+    args.push('--no-eas-cert-backup');
   }
   const result = await MenuBarModule.runCli('resign-ipa', args, (output: string) => {
     // The resign-ipa command streams `step: <name>[ (detail)]` lines.
@@ -176,24 +199,76 @@ function chooseAsync<T extends string>(
 }
 
 // Apple's certs can change between the prompt and the retry (another Mac minted
-// one); each change asks again, up to this many times.
-const MAX_CERT_REVOKE_PROMPTS = 3;
+// one), and a retry after "Sign In to Expo" or "Try Again" can meet the conflict
+// again; each one asks again, up to this many times. Shared with renewals.
+export const MAX_CERT_REVOKE_PROMPTS = 3;
+
+/**
+ * What the user chose about a certificate conflict: revoke exactly these ids, or
+ * run the resign again with no consent (now that the Expo backup can be checked).
+ */
+export type CertRevokeDecision = { action: 'revoke'; certIds: string[] } | { action: 'retry' };
+
+// Resolves true when Orbit has an Expo session afterwards. The CLI has it by
+// then too: authenticateAsync waits for it to be written.
+async function signInToExpoAsync(): Promise<boolean> {
+  try {
+    await authenticateAsync('login');
+  } catch {
+    // Closed or failed: the prompt asks again.
+  }
+  return !!storage.getString(sessionSecretStorageKey);
+}
 
 /**
  * Apple already has a development certificate whose private key isn't here
  * (APPLE_DEV_CERT_CONFLICT). Revoking it breaks apps signed with it elsewhere,
- * so ask first, naming each one. Resolves the approved ids to retry with, or
- * null when the user cancelled. Throws `error` when it names no certificate.
+ * so ask first, naming each one. When the CLI could not look in the Expo backup
+ * (signed out, or Expo did not answer) the key may be there: the prompt says so
+ * and offers to sign in or to try again before revoking. Resolves the decision,
+ * or null when the user cancelled. Throws `error` when it names no certificate.
  */
-export async function confirmCertRevokeAsync(error: unknown): Promise<string[] | null> {
+export async function confirmCertRevokeAsync(error: unknown): Promise<CertRevokeDecision | null> {
   const certs = certsToRevokeFromError(error);
   if (!certs || certs.length === 0) throw error;
-  const proceed = await confirmAsync(
-    certRevokePromptTitle(certs),
-    certRevokePromptMessage(certs),
-    CERT_REVOKE_CONFIRM_LABEL
-  );
-  return proceed ? certs.map((cert) => cert.id) : null;
+  const backup = certBackupCheckFromError(error);
+  const alternative = certRevokeAlternativeLabel(backup);
+  // A sign-in the user closes changes nothing, so the same prompt comes back
+  // (without a resign in between), a bounded number of times.
+  for (let prompt = 0; prompt < MAX_CERT_REVOKE_PROMPTS; prompt++) {
+    const choice = await chooseAsync(
+      certRevokePromptTitle(certs, backup),
+      certRevokePromptMessage(certs, backup),
+      alternative ? [alternative, CERT_REVOKE_CONFIRM_LABEL] : [CERT_REVOKE_CONFIRM_LABEL]
+    );
+    if (!choice) return null;
+    if (choice === CERT_REVOKE_CONFIRM_LABEL) {
+      return { action: 'revoke', certIds: certs.map((cert) => cert.id) };
+    }
+    if (choice !== CERT_REVOKE_SIGN_IN_LABEL || (await signInToExpoAsync())) {
+      return { action: 'retry' };
+    }
+  }
+  return null;
+}
+
+/** Whether to tell the user now that Orbit saved a certificate to their Expo account. */
+export function isCertBackupNoticeDue(result: ResignCliResult): boolean {
+  return result.certBackedUp === true && !hasShownCertBackupNotice();
+}
+
+/**
+ * The one-time notice that a signing certificate and its private key went to the
+ * Expo account, and where to turn that off. Resolves when the user dismisses it,
+ * so the caller can keep it from stacking with its next alert.
+ */
+export function showCertBackupNoticeAsync(): Promise<void> {
+  markCertBackupNoticeShown();
+  return new Promise((resolve) => {
+    Alert.alert(CERT_BACKUP_NOTICE_TITLE, CERT_BACKUP_NOTICE_MESSAGE, [
+      { text: 'OK', style: 'default', onPress: () => resolve() },
+    ]);
+  });
 }
 
 const TRUST_STEPS =
@@ -510,7 +585,10 @@ export async function resignAndRetryAsync(opts: {
       appleId = event.appleId;
     }
     try {
-      const resignResult = await runResignCliAsync({
+      // Only the CLI call is queued (see utils/resignQueue): it waits for a renewal
+      // that is running, and a renewal waits for it. The prompts below are asked
+      // outside the queue, so a prompt nobody answers holds nothing up.
+      const resignOpts = {
         ipaPath: localFilePath,
         udid: deviceId,
         deviceName,
@@ -518,7 +596,9 @@ export async function resignAndRetryAsync(opts: {
         stripExtensions,
         allowCertRevoke,
         onProgress,
-      });
+      };
+      const resignResult = await runExclusive(() => runResignCliAsync(resignOpts));
+      const certBackupNotice = isCertBackupNoticeDue(resignResult);
       // Record the app before installing: the install's launch step can fail
       // (locked device) with the app already on the phone, and an app on the
       // phone without a record is never renewed. `pendingInstall` flips once the
@@ -593,12 +673,15 @@ export async function resignAndRetryAsync(opts: {
             },
           });
         }
+        // The certificate is in the Expo account whether or not the install worked.
+        if (certBackupNotice) await showCertBackupNoticeAsync();
         throw installError;
       }
-      if (record) {
-        updateResignedApp(record.id, { pendingInstall: false });
-        showResignSuccessAlert(record, resignResult.strippedEntitlements);
-      }
+      if (record) updateResignedApp(record.id, { pendingInstall: false });
+      // After the install, so it does not hold the install up, and its own alert
+      // (alerts are modal and long ones are cut): dismissed before the next one.
+      if (certBackupNotice) await showCertBackupNoticeAsync();
+      if (record) showResignSuccessAlert(record, resignResult.strippedEntitlements);
       return;
     } catch (error) {
       const code = error instanceof InternalError ? error.code : undefined;
@@ -619,9 +702,11 @@ export async function resignAndRetryAsync(opts: {
         // A conflict after consent means Apple's certs changed since the last
         // prompt: ask again about the ones in the way now.
         certRevokePrompts++;
-        const approved = await confirmCertRevokeAsync(error);
-        if (!approved) return;
-        allowCertRevoke = approved;
+        const decision = await confirmCertRevokeAsync(error);
+        if (!decision) return;
+        // "Sign In to Expo" / "Try Again": run again with no consent, so a
+        // certificate found in the backup is reused and nothing is revoked.
+        allowCertRevoke = decision.action === 'revoke' ? decision.certIds : undefined;
         continue;
       }
       const nested = stripRetried ? null : nestedBundlesToStrip(error, opts);

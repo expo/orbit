@@ -4,9 +4,12 @@ import { loadAppleId } from './appleAccountAsync';
 import { installAndLaunchAppAsync } from './installAndLaunchAppAsync';
 import {
   confirmCertRevokeAsync,
+  isCertBackupNoticeDue,
+  MAX_CERT_REVOKE_PROMPTS,
   ResignCliResult,
   ResignProgressListener,
   runResignCliAsync,
+  showCertBackupNoticeAsync,
 } from './resignAndRetryAsync';
 import { uninstallAppAsync } from './uninstallAppAsync';
 import Alert from '../modules/Alert';
@@ -47,14 +50,15 @@ function confirmReplaceAsync(opts: {
   });
 }
 
-const MAX_CERT_REVOKE_PROMPTS = 3;
-
 /**
  * Re-sign for a renewal. Revoking a certificate breaks apps signed with it on
  * another Mac, so it needs the user's consent: an automatic renewal never asks
  * and never consents — a conflict fails it, and the copy tells the user how to
  * approve. A renewal the user asked for gets the same prompt as an install;
  * resolves null when they cancel it.
+ *
+ * The caller holds the resign queue (utils/resignQueue) for the whole renewal,
+ * so the CLI runs directly here: queueing it again would wait for itself.
  */
 async function resignForRenewalAsync(
   opts: Omit<Parameters<typeof runResignCliAsync>[0], 'allowCertRevoke'>,
@@ -67,9 +71,10 @@ async function resignForRenewalAsync(
     } catch (error) {
       const conflict = error instanceof InternalError && error.code === 'APPLE_DEV_CERT_CONFLICT';
       if (!conflict || !interactive || prompt >= MAX_CERT_REVOKE_PROMPTS) throw error;
-      const approved = await confirmCertRevokeAsync(error);
-      if (!approved) return null;
-      allowCertRevoke = approved;
+      const decision = await confirmCertRevokeAsync(error);
+      if (!decision) return null;
+      // After "Sign In to Expo" / "Try Again": again with no consent.
+      allowCertRevoke = decision.action === 'revoke' ? decision.certIds : undefined;
     }
   }
 }
@@ -109,6 +114,13 @@ export async function renewResignedAppAsync(
     opts.interactive === true
   );
   if (!result) return null;
+  // The first certificate saved to the Expo account gets a one-time notice. A
+  // renewal the user started waits for its OK, so the alerts that may follow do
+  // not stack on it; an automatic one does not wait for anybody.
+  if (isCertBackupNoticeDue(result)) {
+    const dismissed = showCertBackupNoticeAsync();
+    if (opts.interactive) await dismissed;
+  }
   // A different team (or Apple refusing the old identifier) yields a new bundle
   // id. The record (and its managed dir) is keyed by it, so rebuild instead of
   // patching; upsertResignedApp drops the old record for the same app + device.

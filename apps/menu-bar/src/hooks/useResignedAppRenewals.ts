@@ -40,18 +40,13 @@ import { getDeviceId } from '../utils/device';
 import { RESIGN_ENABLED } from '../utils/featureFlags';
 import { MenuBarStatus, Task, describeResignStep } from '../utils/helpers';
 import { describeResignError } from '../utils/resignErrorCopy';
+// Renewals run strictly one at a time, and never while the install flow resigns:
+// every trigger here (interval, focus, manual request, reconnect install) and
+// the install flow share this queue.
+import { runExclusive } from '../utils/resignQueue';
 
 const RENEWAL_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const DEVICE_SEEN_WRITE_THROTTLE_MS = 60 * 60 * 1000;
-
-// Renewals run strictly one at a time: ipa-resign shares a single state.json
-// and Apple session, so parallel resigns would race. Module-level so every
-// trigger (interval, focus, manual request, reconnect install) shares the queue.
-let engineQueue: Promise<void> = Promise.resolve();
-function runExclusive(fn: () => Promise<void>): Promise<void> {
-  engineQueue = engineQueue.then(fn, fn);
-  return engineQueue;
-}
 
 let cleanupRan = false;
 
@@ -98,7 +93,8 @@ function useResignedAppRenewalsImpl({ createTask, updateTask, deleteTask }: Task
   );
 
   // Renew one record. Returns false when every further renewal would fail the
-  // same way (expired Apple session) so the caller stops the whole run.
+  // same way (expired Apple session, a certificate conflict) so the caller
+  // stops the whole run.
   const renewOneAsync = useCallback(
     async (record: ResignedAppRecord, opts?: { interactive?: boolean }): Promise<boolean> => {
       const taskId = `renew:${record.id}`;
@@ -294,7 +290,10 @@ function useResignedAppRenewalsImpl({ createTask, updateTask, deleteTask }: Task
             message: `${record.appName} needs your OK to renew.`,
             at,
           });
-          return true;
+          // Every record renews with the same Apple ID and team, so each further
+          // one would run a whole resign into this same conflict. The others
+          // renew at the next check after the user approved.
+          return false;
         }
         // A failure after the resign leaves `pendingInstall` set (the renewal
         // command only clears it once the install succeeds), so the device

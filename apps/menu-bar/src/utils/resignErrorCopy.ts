@@ -1,6 +1,11 @@
 import { InternalError } from 'common-types';
 
-import { certsToRevokeFromError, describeConflictingCert } from './certRevoke';
+import { certBackupCheckFromError, isCertBackupUnchecked } from './certBackup';
+import {
+  certBackupUncheckedReason,
+  certsToRevokeFromError,
+  describeConflictingCert,
+} from './certRevoke';
 
 export type ResignErrorCopy = { title: string; message: string };
 
@@ -142,6 +147,20 @@ export function describeResignError(
     // could be asked (automatic renewals) or the prompt gave up.
     const certs = certsToRevokeFromError(error) ?? [];
     const listed = certs.length > 0 ? `\n\n${certs.map(describeConflictingCert).join('\n')}` : '';
+    const backup = certBackupCheckFromError(error);
+    if (isCertBackupUnchecked(backup)) {
+      // The key may be in the Expo backup: nobody looked. Don't say that Orbit has to revoke.
+      const { because, remedy } = certBackupUncheckedReason(backup);
+      return {
+        title: 'Certificate needs your attention',
+        message:
+          'Apple already has a development certificate for this Apple ID whose private key isn’t on this Mac, ' +
+          `and Orbit couldn’t check your Expo account for a backup of it because ${because}. ` +
+          'Without the key Orbit has to revoke the certificate to sign, which stops apps signed with it from opening, so it only does that with your OK. ' +
+          `Click “Renew now” in Settings → Resigned apps, or install the app again from Orbit: there you can ${remedy.toLowerCase()} first, or review and approve the revoke.` +
+          listed,
+      };
+    }
     return {
       title: 'Certificate needs your approval',
       message:
