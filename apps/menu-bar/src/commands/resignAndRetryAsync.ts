@@ -34,6 +34,12 @@ import {
   AppleAppIdsEmitter,
 } from '../utils/appleAppIdsEvents';
 import { AppleAuthCompletedEvent, waitForAppleAuthCompleteAsync } from '../utils/appleAuthEvents';
+import {
+  CERT_REVOKE_CONFIRM_LABEL,
+  certRevokePromptMessage,
+  certRevokePromptTitle,
+  certsToRevokeFromError,
+} from '../utils/certRevoke';
 import { parseCliJsonResult } from '../utils/helpers';
 import {
   nestedBundlesToStrip,
@@ -66,6 +72,11 @@ export async function runResignCliAsync(opts: {
   deviceName: string;
   appleId: string;
   stripExtensions: boolean;
+  /**
+   * Ids of the certificates the user agreed to revoke, from an
+   * APPLE_DEV_CERT_CONFLICT. Omitted: no consent, a conflict fails instead.
+   */
+  allowCertRevoke?: string[];
   onProgress?: ResignProgressListener;
 }): Promise<ResignCliResult> {
   const args = [
@@ -81,6 +92,9 @@ export async function runResignCliAsync(opts: {
     getResignedAppsDirectory(),
   ];
   if (opts.stripExtensions) args.push('--strip-extensions');
+  if (opts.allowCertRevoke?.length) {
+    args.push('--allow-cert-revoke', opts.allowCertRevoke.join(','));
+  }
   const result = await MenuBarModule.runCli('resign-ipa', args, (output: string) => {
     // The resign-ipa command streams `step: <name>[ (detail)]` lines.
     const match = output.match(/^step:\s*([a-z-]+)(?:\s*\((.+)\))?/);
@@ -159,6 +173,27 @@ function chooseAsync<T extends string>(
       ...labels.map((text) => ({ text, style: 'default' as const, onPress: () => resolve(text) })),
     ]);
   });
+}
+
+// Apple's certs can change between the prompt and the retry (another Mac minted
+// one); each change asks again, up to this many times.
+const MAX_CERT_REVOKE_PROMPTS = 3;
+
+/**
+ * Apple already has a development certificate whose private key isn't here
+ * (APPLE_DEV_CERT_CONFLICT). Revoking it breaks apps signed with it elsewhere,
+ * so ask first, naming each one. Resolves the approved ids to retry with, or
+ * null when the user cancelled. Throws `error` when it names no certificate.
+ */
+export async function confirmCertRevokeAsync(error: unknown): Promise<string[] | null> {
+  const certs = certsToRevokeFromError(error);
+  if (!certs || certs.length === 0) throw error;
+  const proceed = await confirmAsync(
+    certRevokePromptTitle(certs),
+    certRevokePromptMessage(certs),
+    CERT_REVOKE_CONFIRM_LABEL
+  );
+  return proceed ? certs.map((cert) => cert.id) : null;
 }
 
 const TRUST_STEPS =
@@ -421,7 +456,7 @@ function showResignSuccessAlert(record: ResignedAppRecord, strippedEntitlements?
 }
 
 const MAX_AUTH_PROMPTS = 2;
-const MAX_ITERATIONS = 6;
+const MAX_ITERATIONS = 6 + MAX_CERT_REVOKE_PROMPTS;
 
 export async function resignAndRetryAsync(opts: {
   localFilePath: string;
@@ -444,6 +479,8 @@ export async function resignAndRetryAsync(opts: {
   let authPrompts = 0;
   let stripRetried = false;
   let quotaHandled = false;
+  let allowCertRevoke: string[] | undefined;
+  let certRevokePrompts = 0;
   // Set when the CLI rejected a stored session, so the reopened auth window
   // explains why it is asking again.
   let authReason: 'session-expired' | undefined;
@@ -479,6 +516,7 @@ export async function resignAndRetryAsync(opts: {
         deviceName,
         appleId,
         stripExtensions,
+        allowCertRevoke,
         onProgress,
       });
       // Record the app before installing: the install's launch step can fail
@@ -575,6 +613,15 @@ export async function resignAndRetryAsync(opts: {
         // signed in — only the code step is missing.
         twoFactor = { appleId, authMode: twoFactorAuthMode(error) };
         appleId = null; // force the auth window on the next pass
+        continue;
+      }
+      if (code === 'APPLE_DEV_CERT_CONFLICT' && certRevokePrompts < MAX_CERT_REVOKE_PROMPTS) {
+        // A conflict after consent means Apple's certs changed since the last
+        // prompt: ask again about the ones in the way now.
+        certRevokePrompts++;
+        const approved = await confirmCertRevokeAsync(error);
+        if (!approved) return;
+        allowCertRevoke = approved;
         continue;
       }
       const nested = stripRetried ? null : nestedBundlesToStrip(error, opts);

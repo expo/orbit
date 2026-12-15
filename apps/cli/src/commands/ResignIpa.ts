@@ -13,7 +13,20 @@ type ResignIpaOptions = {
   output?: string;
   stripExtensions?: boolean;
   managedDir?: string;
+  /** Comma-separated ids of the certificates the user agreed to revoke. */
+  allowCertRevoke?: string;
 };
+
+// The ids from an APPLE_DEV_CERT_CONFLICT error's `details.certsToRevoke` that
+// the user approved. ipa-resign revokes only these; if Apple's certs changed
+// since, it throws a fresh conflict instead.
+export function parseCertIds(value: string | undefined): string[] | undefined {
+  const ids = (value ?? '')
+    .split(',')
+    .map((id) => id.trim())
+    .filter(Boolean);
+  return ids.length > 0 ? ids : undefined;
+}
 
 // Directory name for a resigned-app record inside the managed dir. Must be
 // filesystem-safe on every platform; the menu-bar stores the returned name and
@@ -30,6 +43,9 @@ export async function resignIpaCommandAsync(options: ResignIpaOptions) {
     appleId: options.appleId,
     outputIpaPath: options.output,
     stripExtensions: options.stripExtensions,
+    // No consent unless the user approved specific certificates: a conflict
+    // throws APPLE_DEV_CERT_CONFLICT naming them, and the menu bar asks.
+    allowCertRevoke: parseCertIds(options.allowCertRevoke),
     // Windows/Linux ship no native zsign binary, so they sign with ipa-resign's
     // in-process WASM signer. macOS keeps ipa-resign's default (native zsign,
     // or APPLE_RESIGN_SIGNER when set).

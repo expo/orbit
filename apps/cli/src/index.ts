@@ -296,6 +296,10 @@ program
     '--managed-dir <string>',
     'Managed resigned-apps dir; keeps a copy of the original ipa and the resigned output there for 7-day renewals'
   )
+  .option(
+    '--allow-cert-revoke <ids>',
+    'Comma-separated ids of signing certificates the user agreed to revoke (from a certificate conflict error); without it a conflict fails and nothing is revoked'
+  )
   .action(async (...args) => {
     const { resignIpaCommandAsync } = await import('./commands/ResignIpa');
     return returnLoggerMiddleware(resignIpaCommandAsync)(...args);

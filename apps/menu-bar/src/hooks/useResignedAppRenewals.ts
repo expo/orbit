@@ -123,16 +123,15 @@ function useResignedAppRenewalsImpl({ createTask, updateTask, deleteTask }: Task
         ) {
           return true;
         }
-        const {
-          record: renewed,
-          previousBundleId,
-          previousCopyRemoved,
-        } = await renewResignedAppAsync(record, {
+        const renewal = await renewResignedAppAsync(record, {
           deviceConnected: connectedUdidsRef.current.has(record.deviceUdid),
           interactive: opts?.interactive,
           onProgress: (step) =>
             updateTask({ id: taskId, message: `${record.appName}: ${describeResignStep(step)}` }),
         });
+        // The user declined to revoke a certificate: nothing renewed, nothing failed.
+        if (!renewal) return true;
+        const { record: renewed, previousBundleId, previousCopyRemoved } = renewal;
         if (getAttention()?.kind === 'renewal-failed') {
           setAttention(null);
         }
@@ -283,6 +282,19 @@ function useResignedAppRenewalsImpl({ createTask, updateTask, deleteTask }: Task
             at,
           });
           return false;
+        }
+        if (code === 'APPLE_DEV_CERT_CONFLICT') {
+          // Renewing needs a certificate revoked, which only the user may approve
+          // (it breaks apps signed with it on another Mac): never done unattended.
+          const { message } = describeResignError(error);
+          updateResignedApp(current.id, { lastError: { code, message, at } });
+          setAttention({
+            kind: 'renewal-failed',
+            // The row opens Settings, where the record's error explains the approval.
+            message: `${record.appName} needs your OK to renew.`,
+            at,
+          });
+          return true;
         }
         // A failure after the resign leaves `pendingInstall` set (the renewal
         // command only clears it once the install succeeds), so the device

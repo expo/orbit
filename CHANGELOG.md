@@ -7,6 +7,7 @@
 ### 🎉 New features
 
 - Back up the Apple development certificate that Orbit creates to resign apps to your Expo account, and restore it from there, as the Expo web signer does. Resigning on another computer then reuses the certificate instead of creating a new one, which on a free Apple ID revokes the certificate the first computer signs with. `ORBIT_EAS_CERT_BACKUP=0` turns the backup off. (by [@gabrieldonadel](https://github.com/gabrieldonadel))
+- Ask before revoking an Apple development certificate that another Mac or tool created when resigning an app, naming each certificate and what revoking it breaks. Automatic renewals never revoke one; they ask you to renew from Settings → Resigned apps instead. Updates `ipa-resign` to 0.1.0, which no longer revokes certificates without consent. (by [@gabrieldonadel](https://github.com/gabrieldonadel))
 
 ### 🐛 Bug fixes
 
