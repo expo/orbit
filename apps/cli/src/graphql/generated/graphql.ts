@@ -4004,17 +4004,19 @@ export type GetPrimaryAccountQuery = { __typename?: 'RootQuery', meUserActor?: {
 
 export type GetAppleCertificateBackupsQueryVariables = Exact<{
   accountId: Scalars['String']['input'];
+  appleTeamIdentifier: Scalars['String']['input'];
 }>;
 
 
-export type GetAppleCertificateBackupsQuery = { __typename?: 'RootQuery', account: { __typename?: 'AccountQuery', byId: { __typename?: 'Account', id: string, appleDistributionCertificates: Array<{ __typename?: 'AppleDistributionCertificate', id: string, developerPortalIdentifier?: string | null, certificateP12?: string | null, certificatePassword?: string | null, validityNotAfter: any, appleTeam?: { __typename?: 'AppleTeam', id: string, appleTeamIdentifier: string } | null }> } } };
+export type GetAppleCertificateBackupsQuery = { __typename?: 'RootQuery', account: { __typename?: 'AccountQuery', byId: { __typename?: 'Account', id: string, appleTeams: Array<{ __typename?: 'AppleTeam', id: string, appleTeamIdentifier: string, appleDistributionCertificates: Array<{ __typename?: 'AppleDistributionCertificate', id: string, developerPortalIdentifier?: string | null, certificateP12?: string | null, certificatePassword?: string | null, validityNotAfter: any }> }> } } };
 
 export type GetAppleCertificateBackupIdsQueryVariables = Exact<{
   accountId: Scalars['String']['input'];
+  appleTeamIdentifier: Scalars['String']['input'];
 }>;
 
 
-export type GetAppleCertificateBackupIdsQuery = { __typename?: 'RootQuery', account: { __typename?: 'AccountQuery', byId: { __typename?: 'Account', id: string, appleDistributionCertificates: Array<{ __typename?: 'AppleDistributionCertificate', id: string, developerPortalIdentifier?: string | null, appleTeam?: { __typename?: 'AppleTeam', id: string, appleTeamIdentifier: string } | null }> } } };
+export type GetAppleCertificateBackupIdsQuery = { __typename?: 'RootQuery', account: { __typename?: 'AccountQuery', byId: { __typename?: 'Account', id: string, appleTeams: Array<{ __typename?: 'AppleTeam', id: string, appleTeamIdentifier: string, appleDistributionCertificates: Array<{ __typename?: 'AppleDistributionCertificate', id: string, developerPortalIdentifier?: string | null }> }> } } };
 
 export type GetAppleTeamByIdentifierQueryVariables = Exact<{
   accountId: Scalars['String']['input'];
@@ -4137,19 +4139,19 @@ export const GetPrimaryAccountDocument = gql`
 }
     `;
 export const GetAppleCertificateBackupsDocument = gql`
-    query getAppleCertificateBackups($accountId: String!) {
+    query getAppleCertificateBackups($accountId: String!, $appleTeamIdentifier: String!) {
   account {
     byId(accountId: $accountId) {
       id
-      appleDistributionCertificates {
+      appleTeams(appleTeamIdentifier: $appleTeamIdentifier) {
         id
-        developerPortalIdentifier
-        certificateP12
-        certificatePassword
-        validityNotAfter
-        appleTeam {
+        appleTeamIdentifier
+        appleDistributionCertificates {
           id
-          appleTeamIdentifier
+          developerPortalIdentifier
+          certificateP12
+          certificatePassword
+          validityNotAfter
         }
       }
     }
@@ -4157,16 +4159,16 @@ export const GetAppleCertificateBackupsDocument = gql`
 }
     `;
 export const GetAppleCertificateBackupIdsDocument = gql`
-    query getAppleCertificateBackupIds($accountId: String!) {
+    query getAppleCertificateBackupIds($accountId: String!, $appleTeamIdentifier: String!) {
   account {
     byId(accountId: $accountId) {
       id
-      appleDistributionCertificates {
+      appleTeams(appleTeamIdentifier: $appleTeamIdentifier) {
         id
-        developerPortalIdentifier
-        appleTeam {
+        appleTeamIdentifier
+        appleDistributionCertificates {
           id
-          appleTeamIdentifier
+          developerPortalIdentifier
         }
       }
     }

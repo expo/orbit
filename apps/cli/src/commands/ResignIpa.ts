@@ -3,7 +3,7 @@ import fs from 'fs';
 import { resignIpaAsync } from 'ipa-resign';
 import path from 'path';
 
-import { createEasCertStore } from '../api/EasCertStore';
+import { CertBackupCheck, createEasCertStore } from '../api/EasCertStore';
 
 type ResignIpaOptions = {
   ipa: string;
@@ -15,6 +15,8 @@ type ResignIpaOptions = {
   managedDir?: string;
   /** Comma-separated ids of the certificates the user agreed to revoke. */
   allowCertRevoke?: string;
+  /** False with `--no-eas-cert-backup`: a new certificate is not saved to the Expo account. */
+  easCertBackup?: boolean;
 };
 
 // The ids from an APPLE_DEV_CERT_CONFLICT error's `details.certsToRevoke` that
@@ -35,7 +37,25 @@ export function recordDirName(bundleId: string, udid: string): string {
   return `${bundleId}_${udid}`.replace(/[^a-zA-Z0-9._-]/g, '_');
 }
 
+// The conflict says that no key for Apple's certificate was found, here or in the Expo backup.
+// Whether the backup was looked at is what the menu bar needs before it asks to revoke: a
+// certificate whose key the backup may hold should not be revoked because Expo was unreachable.
+function addCertBackupCheck(error: unknown, certBackup: CertBackupCheck | undefined) {
+  const conflict = error as { name?: string; code?: string; details?: Record<string, unknown> };
+  if (
+    certBackup &&
+    error instanceof Error &&
+    conflict.name === 'InternalError' &&
+    conflict.code === 'APPLE_DEV_CERT_CONFLICT'
+  ) {
+    conflict.details = { ...conflict.details, certBackup };
+  }
+}
+
 export async function resignIpaCommandAsync(options: ResignIpaOptions) {
+  // Restores the development certificate from the Expo account instead of minting one that
+  // revokes the certificate another machine signs with, and backs up a newly minted one.
+  const certStore = createEasCertStore({ backup: options.easCertBackup });
   const result = await resignIpaAsync({
     ipaPath: options.ipa,
     deviceUdid: options.udid,
@@ -50,12 +70,13 @@ export async function resignIpaCommandAsync(options: ResignIpaOptions) {
     // in-process WASM signer. macOS keeps ipa-resign's default (native zsign,
     // or APPLE_RESIGN_SIGNER when set).
     signer: process.platform === 'darwin' ? undefined : 'wasm',
-    // Restore the development certificate from the Expo account instead of minting one that
-    // revokes the certificate another machine signs with, and back up a newly minted one.
-    remoteCertStore: createEasCertStore(),
+    remoteCertStore: certStore.store,
     onProgress: (step, detail) => {
       console.log(`step: ${step}${detail ? ` (${detail})` : ''}`);
     },
+  }).catch((error) => {
+    addCertBackupCheck(error, certStore.getBackupCheck());
+    throw error;
   });
 
   // When a managed dir is given, keep a durable copy of the original ipa (the
@@ -100,5 +121,8 @@ export async function resignIpaCommandAsync(options: ResignIpaOptions) {
     bundleId: result.bundleId,
     profileExpiresAt: result.profileExpiresAt.toISOString(),
     strippedEntitlements: result.strippedEntitlements,
+    // A certificate and its private key went to the Expo account in this run. The menu bar
+    // tells the user so the first time.
+    certBackedUp: certStore.didBackUp(),
   };
 }

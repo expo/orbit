@@ -11,19 +11,21 @@ query getPrimaryAccount {
   }
 }
 
-query getAppleCertificateBackups($accountId: String!) {
+# Only the certificates of one Apple team: the account can hold certificates of other teams
+# (a company's distribution certificates) that a resign has no use for.
+query getAppleCertificateBackups($accountId: String!, $appleTeamIdentifier: String!) {
   account {
     byId(accountId: $accountId) {
       id
-      appleDistributionCertificates {
+      appleTeams(appleTeamIdentifier: $appleTeamIdentifier) {
         id
-        developerPortalIdentifier
-        certificateP12
-        certificatePassword
-        validityNotAfter
-        appleTeam {
+        appleTeamIdentifier
+        appleDistributionCertificates {
           id
-          appleTeamIdentifier
+          developerPortalIdentifier
+          certificateP12
+          certificatePassword
+          validityNotAfter
         }
       }
     }
@@ -31,16 +33,16 @@ query getAppleCertificateBackups($accountId: String!) {
 }
 
 # For the save dedupe: no p12 or password.
-query getAppleCertificateBackupIds($accountId: String!) {
+query getAppleCertificateBackupIds($accountId: String!, $appleTeamIdentifier: String!) {
   account {
     byId(accountId: $accountId) {
       id
-      appleDistributionCertificates {
+      appleTeams(appleTeamIdentifier: $appleTeamIdentifier) {
         id
-        developerPortalIdentifier
-        appleTeam {
+        appleTeamIdentifier
+        appleDistributionCertificates {
           id
-          appleTeamIdentifier
+          developerPortalIdentifier
         }
       }
     }

@@ -5,20 +5,21 @@ import * as ipaResignCore from 'ipa-resign/core';
 import forge from 'node-forge';
 
 import { getSessionSecret } from '../../storage';
-import { createEasCertStore, isEasCertBackupEnabled } from '../EasCertStore';
-import { graphqlSdk } from '../GraphqlClient';
+import { CERT_STORE_TIMEOUT_MS, createEasCertStore, isEasCertBackupEnabled } from '../EasCertStore';
+import { createGraphqlSdk, graphqlSdk } from '../GraphqlClient';
 import { buildPkcs12, P12_PASSWORD, parsePkcs12 } from '../pkcs12';
 
-jest.mock('../GraphqlClient', () => ({
-  graphqlSdk: {
+jest.mock('../GraphqlClient', () => {
+  const mockSdk = {
     getPrimaryAccount: jest.fn(),
     getAppleCertificateBackups: jest.fn(),
     getAppleCertificateBackupIds: jest.fn(),
     getAppleTeamByIdentifier: jest.fn(),
     createAppleTeam: jest.fn(),
     createAppleCertificateBackup: jest.fn(),
-  },
-}));
+  };
+  return { graphqlSdk: mockSdk, createGraphqlSdk: jest.fn(() => mockSdk) };
+});
 jest.mock('../../storage', () => ({
   getSessionSecret: jest.fn(() => 'session'),
 }));
@@ -82,18 +83,32 @@ const backup = (
         },
 });
 
+// What the API answers for `appleTeams(appleTeamIdentifier: TEAM)`: the certificates grouped by
+// the team they are linked to. A certificate with no team is in no group.
+const teamsOf = <T extends { appleTeam: { appleTeamIdentifier: string } | null }>(certs: T[]) => {
+  const identifiers = [...new Set(certs.flatMap((c) => c.appleTeam?.appleTeamIdentifier ?? []))];
+  return identifiers.map((appleTeamIdentifier) => ({
+    id: `team-entity-${appleTeamIdentifier}`,
+    appleTeamIdentifier,
+    appleDistributionCertificates: certs
+      .filter((c) => c.appleTeam?.appleTeamIdentifier === appleTeamIdentifier)
+      .map(({ appleTeam, ...cert }) => cert),
+  }));
+};
 const backups = (certs: ReturnType<typeof backup>[]) => ({
-  account: { byId: { id: 'acc', appleDistributionCertificates: certs } },
+  account: { byId: { id: 'acc', appleTeams: teamsOf(certs) } },
 });
 const backupIds = (certs: { developerPortalIdentifier: string; team: string }[]) => ({
   account: {
     byId: {
       id: 'acc',
-      appleDistributionCertificates: certs.map((c, i) => ({
-        id: `eas-${i}`,
-        developerPortalIdentifier: c.developerPortalIdentifier,
-        appleTeam: { id: `team-entity-${c.team}`, appleTeamIdentifier: c.team },
-      })),
+      appleTeams: teamsOf(
+        certs.map((c, i) => ({
+          id: `eas-${i}`,
+          developerPortalIdentifier: c.developerPortalIdentifier,
+          appleTeam: { id: `team-entity-${c.team}`, appleTeamIdentifier: c.team },
+        }))
+      ),
     },
   },
 });
@@ -102,9 +117,13 @@ const appleTeams = (ids: string[]) => ({
 });
 
 /** A graphql-request error, whose message carries the request variables. */
-function clientError(variables: object, message = 'Forbidden') {
+function clientError(
+  variables: object,
+  message = 'Forbidden',
+  error: { extensions?: object; path?: (string | number)[] } = {}
+) {
   return new ClientError(
-    { status: 200, headers: {}, errors: [{ message } as any] } as any,
+    { status: 200, headers: {}, errors: [{ message, ...error } as any] } as any,
     { query: 'mutation', variables } as any
   );
 }
@@ -124,6 +143,7 @@ beforeEach(() => {
   mockDebugLines.length = 0;
   delete process.env.ORBIT_EAS_CERT_BACKUP;
   jest.mocked(getSessionSecret).mockReturnValue('session');
+  jest.mocked(createGraphqlSdk).mockReturnValue(sdk as any);
   sdk.getPrimaryAccount.mockResolvedValue({
     meUserActor: { id: 'user', primaryAccount: { id: 'acc' } },
   } as any);
@@ -157,7 +177,10 @@ describe('p12', () => {
 describe(createEasCertStore, () => {
   it('returns no store and sends no request without an Expo session', () => {
     jest.mocked(getSessionSecret).mockReturnValue(undefined);
-    expect(createEasCertStore()).toBeUndefined();
+    const certStore = createEasCertStore();
+    expect(certStore.store).toBeUndefined();
+    expect(certStore.getBackupCheck()).toBe('signed-out');
+    expect(certStore.didBackUp()).toBe(false);
     expect(sdk.getPrimaryAccount).not.toHaveBeenCalled();
   });
 });
@@ -192,9 +215,13 @@ describe('loadAsync', () => {
       ]) as any
     );
 
-    const certs = await createEasCertStore()!.loadAsync(TEAM);
+    const certs = await createEasCertStore().store!.loadAsync(TEAM);
 
-    expect(sdk.getAppleCertificateBackups).toHaveBeenCalledWith({ accountId: 'acc' });
+    // Only this team's certificates are asked for.
+    expect(sdk.getAppleCertificateBackups).toHaveBeenCalledWith({
+      accountId: 'acc',
+      appleTeamIdentifier: TEAM,
+    });
     expect(certs.map((cert) => cert.certificateId)).toEqual([
       'portal-later',
       undefined,
@@ -216,27 +243,29 @@ describe('loadAsync', () => {
         }),
       ]) as any
     );
-    const certs = await createEasCertStore()!.loadAsync(TEAM);
+    const certs = await createEasCertStore().store!.loadAsync(TEAM);
     expect(certs).toHaveLength(1);
     expect(certs[0].privateKeyPem).toBe(a.privateKeyPem);
   });
 
   it('returns an empty list when the account query fails', async () => {
     sdk.getPrimaryAccount.mockRejectedValue(new Error('Network request failed'));
-    await expect(createEasCertStore()!.loadAsync(TEAM)).resolves.toEqual([]);
+    await expect(createEasCertStore().store!.loadAsync(TEAM)).resolves.toEqual([]);
     expect(sdk.getAppleCertificateBackups).not.toHaveBeenCalled();
     expect(mockDebugLines.join('\n')).toContain('Network request failed');
   });
 
   it('returns an empty list when the certificates query fails', async () => {
-    sdk.getAppleCertificateBackups.mockRejectedValue(clientError({ accountId: 'acc' }, 'Nope'));
-    await expect(createEasCertStore()!.loadAsync(TEAM)).resolves.toEqual([]);
-    expect(mockDebugLines.join('\n')).toContain('Nope');
+    sdk.getAppleCertificateBackups.mockRejectedValue(
+      clientError({ accountId: 'acc' }, 'Nope', { extensions: { code: 'UNAUTHORIZED_ERROR' } })
+    );
+    await expect(createEasCertStore().store!.loadAsync(TEAM)).resolves.toEqual([]);
+    expect(mockDebugLines.join('\n')).toContain('UNAUTHORIZED_ERROR');
   });
 
   it('returns an empty list when the session has no user', async () => {
     sdk.getPrimaryAccount.mockResolvedValue({ meUserActor: null } as any);
-    await expect(createEasCertStore()!.loadAsync(TEAM)).resolves.toEqual([]);
+    await expect(createEasCertStore().store!.loadAsync(TEAM)).resolves.toEqual([]);
   });
 
   it('logs no key material', async () => {
@@ -246,7 +275,7 @@ describe('loadAsync', () => {
         backup('bad', { certificateP12: p12Base64(b, 'other') }),
       ]) as any
     );
-    await createEasCertStore()!.loadAsync(TEAM);
+    await createEasCertStore().store!.loadAsync(TEAM);
     const logged = mockDebugLines.join('\n');
     expect(logged).toContain('bad');
     expect(logged).not.toContain(p12Base64(a).slice(0, 40));
@@ -267,7 +296,7 @@ describe('saveAsync', () => {
       appleDistributionCertificate: { createAppleDistributionCertificate: { id: 'eas-cert' } },
     } as any);
 
-    await createEasCertStore()!.saveAsync(TEAM, minted());
+    await createEasCertStore().store!.saveAsync(TEAM, minted());
 
     expect(sdk.getAppleTeamByIdentifier).toHaveBeenCalledWith({
       accountId: 'acc',
@@ -298,7 +327,7 @@ describe('saveAsync', () => {
       appleDistributionCertificate: { createAppleDistributionCertificate: { id: 'eas-cert' } },
     } as any);
 
-    await createEasCertStore()!.saveAsync(TEAM, minted());
+    await createEasCertStore().store!.saveAsync(TEAM, minted());
 
     expect(sdk.createAppleTeam).not.toHaveBeenCalled();
     expect(
@@ -311,7 +340,7 @@ describe('saveAsync', () => {
     sdk.getAppleCertificateBackupIds.mockResolvedValue(
       backupIds([{ developerPortalIdentifier: 'CERT1', team: TEAM }]) as any
     );
-    await createEasCertStore()!.saveAsync(TEAM, minted());
+    await createEasCertStore().store!.saveAsync(TEAM, minted());
     expect(sdk.getAppleTeamByIdentifier).not.toHaveBeenCalled();
     expect(sdk.createAppleCertificateBackup).not.toHaveBeenCalled();
   });
@@ -327,21 +356,22 @@ describe('saveAsync', () => {
     sdk.createAppleCertificateBackup.mockResolvedValue({
       appleDistributionCertificate: { createAppleDistributionCertificate: { id: 'eas-cert' } },
     } as any);
-    await createEasCertStore()!.saveAsync(TEAM, minted());
+    await createEasCertStore().store!.saveAsync(TEAM, minted());
     expect(sdk.createAppleCertificateBackup).toHaveBeenCalledTimes(1);
   });
 
-  it('never throws, and logs the server error without the p12 or the key', async () => {
+  it('never throws, and logs the failure without the p12 or the key', async () => {
     sdk.getAppleCertificateBackupIds.mockResolvedValue(backupIds([]) as any);
     sdk.getAppleTeamByIdentifier.mockResolvedValue(appleTeams(['existing-team']) as any);
     sdk.createAppleCertificateBackup.mockImplementation(async (variables) => {
       throw clientError(variables, 'Not allowed');
     });
 
-    await expect(createEasCertStore()!.saveAsync(TEAM, minted())).resolves.toBeUndefined();
+    await expect(createEasCertStore().store!.saveAsync(TEAM, minted())).resolves.toBeUndefined();
 
     const logged = mockDebugLines.join('\n');
-    expect(logged).toContain('Not allowed');
+    expect(logged).not.toContain('Not allowed');
+    expect(logged).toContain('no error code');
     expect(logged).toContain('CERT1');
     expect(logged).not.toContain('PRIVATE KEY');
     expect(logged).not.toContain('certP12');
@@ -350,7 +380,7 @@ describe('saveAsync', () => {
 
   it('never throws when the account query fails', async () => {
     sdk.getPrimaryAccount.mockRejectedValue(new Error('offline'));
-    await expect(createEasCertStore()!.saveAsync(TEAM, minted())).resolves.toBeUndefined();
+    await expect(createEasCertStore().store!.saveAsync(TEAM, minted())).resolves.toBeUndefined();
     expect(sdk.createAppleCertificateBackup).not.toHaveBeenCalled();
   });
 
@@ -359,17 +389,188 @@ describe('saveAsync', () => {
     sdk.getAppleCertificateBackupIds.mockResolvedValue(
       backupIds([{ developerPortalIdentifier: 'CERT1', team: TEAM }]) as any
     );
-    const store = createEasCertStore()!;
-    await store.loadAsync(TEAM);
-    await store.saveAsync(TEAM, minted());
+    const { store } = createEasCertStore();
+    await store!.loadAsync(TEAM);
+    await store!.saveAsync(TEAM, minted());
     expect(sdk.getPrimaryAccount).toHaveBeenCalledTimes(1);
   });
 
   it('writes nothing with ORBIT_EAS_CERT_BACKUP=0', async () => {
     process.env.ORBIT_EAS_CERT_BACKUP = '0';
-    await createEasCertStore()!.saveAsync(TEAM, minted());
+    await createEasCertStore().store!.saveAsync(TEAM, minted());
     expect(sdk.getPrimaryAccount).not.toHaveBeenCalled();
     expect(sdk.createAppleCertificateBackup).not.toHaveBeenCalled();
+  });
+});
+
+describe('the outcome of a run', () => {
+  const minted = () => ({ certificateId: 'CERT1', ...a });
+  const mockCreated = () => {
+    sdk.getAppleCertificateBackupIds.mockResolvedValue(backupIds([]) as any);
+    sdk.getAppleTeamByIdentifier.mockResolvedValue(appleTeams(['existing-team']) as any);
+    sdk.createAppleCertificateBackup.mockResolvedValue({
+      appleDistributionCertificate: { createAppleDistributionCertificate: { id: 'eas-cert' } },
+    } as any);
+  };
+
+  it('has no backup check before ipa-resign asks for the backups', () => {
+    expect(createEasCertStore().getBackupCheck()).toBeUndefined();
+  });
+
+  it('is `checked` when Expo answered, with or without certificates', async () => {
+    sdk.getAppleCertificateBackups.mockResolvedValue(backups([]) as any);
+    const certStore = createEasCertStore();
+    await certStore.store!.loadAsync(TEAM);
+    expect(certStore.getBackupCheck()).toBe('checked');
+  });
+
+  it('is `unavailable` when the lookup fails', async () => {
+    sdk.getPrimaryAccount.mockRejectedValue(new Error('Network request failed'));
+    const certStore = createEasCertStore();
+    await certStore.store!.loadAsync(TEAM);
+    expect(certStore.getBackupCheck()).toBe('unavailable');
+  });
+
+  it('reports a backup only when this run stored the certificate', async () => {
+    mockCreated();
+    const certStore = createEasCertStore();
+    expect(certStore.didBackUp()).toBe(false);
+    await certStore.store!.saveAsync(TEAM, minted());
+    expect(certStore.didBackUp()).toBe(true);
+  });
+
+  it('reports no backup for a certificate that was already stored, or a failed save', async () => {
+    sdk.getAppleCertificateBackupIds.mockResolvedValue(
+      backupIds([{ developerPortalIdentifier: 'CERT1', team: TEAM }]) as any
+    );
+    const already = createEasCertStore();
+    await already.store!.saveAsync(TEAM, minted());
+    expect(already.didBackUp()).toBe(false);
+
+    sdk.getAppleCertificateBackupIds.mockRejectedValue(new Error('offline'));
+    const failed = createEasCertStore();
+    await failed.store!.saveAsync(TEAM, minted());
+    expect(failed.didBackUp()).toBe(false);
+  });
+
+  it('writes nothing with the backup option off, whatever ORBIT_EAS_CERT_BACKUP says', async () => {
+    process.env.ORBIT_EAS_CERT_BACKUP = '1';
+    mockCreated();
+    const certStore = createEasCertStore({ backup: false });
+    await certStore.store!.saveAsync(TEAM, minted());
+    expect(sdk.createAppleCertificateBackup).not.toHaveBeenCalled();
+    expect(certStore.didBackUp()).toBe(false);
+  });
+});
+
+describe('time limit', () => {
+  const minted = () => ({ certificateId: 'CERT1', ...a });
+  /** A request that only ends when its SDK's signal aborts it, like a server that never answers. */
+  const never = () =>
+    new Promise<never>((_, reject) => {
+      const signal = jest.mocked(createGraphqlSdk).mock.calls.at(-1)?.[0];
+      signal?.addEventListener('abort', () => reject(new Error('aborted')));
+    });
+
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  it('stops waiting for the backups, aborts the request and reports them unavailable', async () => {
+    sdk.getAppleCertificateBackups.mockImplementation(never as any);
+    const certStore = createEasCertStore();
+    const loading = certStore.store!.loadAsync(TEAM);
+
+    await jest.advanceTimersByTimeAsync(CERT_STORE_TIMEOUT_MS - 1);
+    expect(certStore.getBackupCheck()).toBeUndefined();
+    await jest.advanceTimersByTimeAsync(1);
+
+    await expect(loading).resolves.toEqual([]);
+    expect(certStore.getBackupCheck()).toBe('unavailable');
+    expect(jest.mocked(createGraphqlSdk).mock.calls[0][0]?.aborted).toBe(true);
+    expect(mockDebugLines.join('\n')).toContain('no answer from Expo after 12 s');
+  });
+
+  it('stops waiting for the save without failing', async () => {
+    sdk.getAppleCertificateBackupIds.mockImplementation(never as any);
+    const certStore = createEasCertStore();
+    const saving = certStore.store!.saveAsync(TEAM, minted());
+
+    await jest.advanceTimersByTimeAsync(CERT_STORE_TIMEOUT_MS);
+
+    await expect(saving).resolves.toBeUndefined();
+    expect(certStore.didBackUp()).toBe(false);
+    expect(sdk.createAppleCertificateBackup).not.toHaveBeenCalled();
+  });
+
+  it('leaves no timer behind when Expo answers in time', async () => {
+    sdk.getAppleCertificateBackups.mockResolvedValue(backups([]) as any);
+    await createEasCertStore().store!.loadAsync(TEAM);
+    expect(jest.getTimerCount()).toBe(0);
+    expect(jest.mocked(createGraphqlSdk).mock.calls[0][0]?.aborted).toBe(false);
+  });
+});
+
+describe('error logging', () => {
+  const minted = () => ({ certificateId: 'CERT1', ...a });
+  const FAKE_KEY =
+    '-----BEGIN RSA PRIVATE KEY-----\nMIIEfakefakefake\n-----END RSA PRIVATE KEY-----';
+
+  // What graphql-js answers when it cannot coerce a variable (coerceInputValue): the message
+  // repeats the whole input object, with every string in full.
+  it('logs only the code and path of a variable coercion error, never its text', async () => {
+    sdk.getAppleCertificateBackupIds.mockResolvedValue(backupIds([]) as any);
+    sdk.getAppleTeamByIdentifier.mockResolvedValue(appleTeams(['existing-team']) as any);
+    sdk.createAppleCertificateBackup.mockImplementation(async (variables) => {
+      throw clientError(
+        variables,
+        `Variable "$appleDistributionCertificateInput" got invalid value { certP12: "MIIKfakep12", ` +
+          `certPassword: "${P12_PASSWORD}", certPrivateSigningKey: "${FAKE_KEY}", ` +
+          `developerPortalIdentifier: "CERT1", appleTeamId: "existing-team" }; ` +
+          `Field "certPrivateSigningKey" is not defined by type "AppleDistributionCertificateInput".`,
+        {
+          extensions: { code: 'BAD_USER_INPUT' },
+          path: ['appleDistributionCertificate', 'createAppleDistributionCertificate'],
+        }
+      );
+    });
+
+    await expect(createEasCertStore().store!.saveAsync(TEAM, minted())).resolves.toBeUndefined();
+
+    const logged = mockDebugLines.join('\n');
+    expect(logged).toContain(
+      'BAD_USER_INPUT at appleDistributionCertificate.createAppleDistributionCertificate'
+    );
+    expect(logged).not.toContain('Variable "$');
+    expect(logged).not.toContain('PRIVATE KEY');
+    expect(logged).not.toContain('MIIEfakefakefake');
+    expect(logged).not.toContain('MIIKfakep12');
+    expect(logged).not.toContain(a.privateKeyPem.slice(40, 80));
+    expect(logged).not.toContain(P12_PASSWORD);
+  });
+
+  it('drops a code or path that is not a plain token, and a stray message with a key', async () => {
+    sdk.getAppleCertificateBackups.mockRejectedValue(
+      clientError({ accountId: 'acc' }, 'text', {
+        extensions: { code: `leak ${FAKE_KEY}` },
+        path: ['account', `byId ${FAKE_KEY}`, 0],
+      })
+    );
+    await createEasCertStore().store!.loadAsync(TEAM);
+    sdk.getAppleCertificateBackups.mockRejectedValue(new Error(`boom ${FAKE_KEY}`));
+    await createEasCertStore().store!.loadAsync(TEAM);
+
+    const logged = mockDebugLines.join('\n');
+    expect(logged).toContain('no error code at account.0');
+    expect(logged).toContain('error (message withheld)');
+    expect(logged).not.toContain('PRIVATE KEY');
+  });
+
+  it('logs the HTTP status when the response has no GraphQL errors', async () => {
+    sdk.getAppleCertificateBackups.mockRejectedValue(
+      new ClientError({ status: 502, headers: {} } as any, { query: 'query' } as any)
+    );
+    await createEasCertStore().store!.loadAsync(TEAM);
+    expect(mockDebugLines.join('\n')).toContain('HTTP 502');
   });
 });
 
@@ -384,5 +585,12 @@ describe(isEasCertBackupEnabled, () => {
     expect(isEasCertBackupEnabled()).toBe(false);
     process.env.ORBIT_EAS_CERT_BACKUP = '1';
     expect(isEasCertBackupEnabled()).toBe(true);
+  });
+
+  it('is off with the --no-eas-cert-backup option', () => {
+    expect(isEasCertBackupEnabled(false)).toBe(false);
+    expect(isEasCertBackupEnabled(true)).toBe(true);
+    process.env.ORBIT_EAS_CERT_BACKUP = '0';
+    expect(isEasCertBackupEnabled(true)).toBe(false);
   });
 });

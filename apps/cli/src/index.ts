@@ -300,6 +300,10 @@ program
     '--allow-cert-revoke <ids>',
     'Comma-separated ids of signing certificates the user agreed to revoke (from a certificate conflict error); without it a conflict fails and nothing is revoked'
   )
+  .option(
+    '--no-eas-cert-backup',
+    'Do not save a newly created signing certificate and its private key to your Expo account (a certificate already saved there is still reused). Same as ORBIT_EAS_CERT_BACKUP=0'
+  )
   .action(async (...args) => {
     const { resignIpaCommandAsync } = await import('./commands/ResignIpa');
     return returnLoggerMiddleware(resignIpaCommandAsync)(...args);
