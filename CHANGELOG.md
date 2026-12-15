@@ -6,6 +6,14 @@
 
 ### 🎉 New features
 
+### 🐛 Bug fixes
+
+### 💡 Others
+
+## 2.10.1 — 2026-12-15
+
+### 🎉 New features
+
 - Back up the Apple development certificate that Orbit creates to resign apps to your Expo account, and restore it from there, as the Expo web signer does. Resigning on another computer then reuses the certificate instead of creating a new one, which on a free Apple ID revokes the certificate the first computer signs with. Orbit tells you the first time it saves a certificate, and Settings → Apple ID → “Back up to your Expo account” turns the backup off (`--no-eas-cert-backup` or `ORBIT_EAS_CERT_BACKUP=0` for the CLI). (by [@gabrieldonadel](https://github.com/gabrieldonadel))
 - Ask before revoking an Apple development certificate that another Mac or tool created when resigning an app, naming each certificate and what revoking it breaks. Automatic renewals never revoke one; they ask you to renew from Settings → Resigned apps instead. When Orbit could not check your Expo account for a backup of the certificate, because you are signed out of Expo or Expo did not answer, it says so and offers to sign in or to try again before it revokes anything. Updates `ipa-resign` to 0.1.1, which no longer revokes certificates without consent and also backs up a certificate created before Orbit had an Expo backup. (by [@gabrieldonadel](https://github.com/gabrieldonadel))
 
@@ -15,8 +23,6 @@
 - Fix the tray popover staying blank after first-run onboarding in Electron.
 - Fix the "Install without them" fallback never being offered when resigning an app with extensions or a Watch app hits the free-team App ID limit or an unsupported nested bundle. ([#422](https://github.com/expo/orbit/pull/422) by [@gabrieldonadel](https://github.com/gabrieldonadel))
 - Fix installing and resigning apps for an iPhone or iPad on macOS: fall back to `devicectl` when usbmux installs fail (and no longer exit silently when the device drops the connection), repack resigned IPAs in seconds instead of about a minute with `ipa-resign` 0.0.30, and fix Apple ID sign-in and app renewals on macOS 27 by shipping `ipa-resign`'s `anisette-emu.node` and updating hermes-node ([gabrieldonadel/hermes-node#3](https://github.com/gabrieldonadel/hermes-node/pull/3), [#4](https://github.com/gabrieldonadel/hermes-node/pull/4), [#5](https://github.com/gabrieldonadel/hermes-node/pull/5)). ([#427](https://github.com/expo/orbit/pull/427) by [@gabrieldonadel](https://github.com/gabrieldonadel))
-
-### 💡 Others
 
 ## 2.10.0 — 2026-12-08
 
