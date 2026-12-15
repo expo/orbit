@@ -1,0 +1,83 @@
+# The EAS backup of the Apple development certificate that ipa-resign mints. Same store as
+# expo/sign-web: the account's Apple distribution certificates (encrypted at rest, the store EAS
+# CLI uses), linked to an Apple team entity by its Apple team identifier.
+
+query getPrimaryAccount {
+  meUserActor {
+    id
+    primaryAccount {
+      id
+    }
+  }
+}
+
+# Only the certificates of one Apple team: the account can hold certificates of other teams
+# (a company's distribution certificates) that a resign has no use for.
+query getAppleCertificateBackups($accountId: String!, $appleTeamIdentifier: String!) {
+  account {
+    byId(accountId: $accountId) {
+      id
+      appleTeams(appleTeamIdentifier: $appleTeamIdentifier) {
+        id
+        appleTeamIdentifier
+        appleDistributionCertificates {
+          id
+          developerPortalIdentifier
+          certificateP12
+          certificatePassword
+          validityNotAfter
+        }
+      }
+    }
+  }
+}
+
+# For the save dedupe: no p12 or password.
+query getAppleCertificateBackupIds($accountId: String!, $appleTeamIdentifier: String!) {
+  account {
+    byId(accountId: $accountId) {
+      id
+      appleTeams(appleTeamIdentifier: $appleTeamIdentifier) {
+        id
+        appleTeamIdentifier
+        appleDistributionCertificates {
+          id
+          developerPortalIdentifier
+        }
+      }
+    }
+  }
+}
+
+query getAppleTeamByIdentifier($accountId: String!, $appleTeamIdentifier: String) {
+  account {
+    byId(accountId: $accountId) {
+      id
+      appleTeams(appleTeamIdentifier: $appleTeamIdentifier) {
+        id
+      }
+    }
+  }
+}
+
+mutation createAppleTeam($appleTeamInput: AppleTeamInput!, $accountId: ID!) {
+  appleTeam {
+    createAppleTeam(appleTeamInput: $appleTeamInput, accountId: $accountId) {
+      id
+    }
+  }
+}
+
+mutation createAppleCertificateBackup(
+  $appleDistributionCertificateInput: AppleDistributionCertificateInput!
+  $accountId: ID!
+) {
+  appleDistributionCertificate {
+    createAppleDistributionCertificate(
+      appleDistributionCertificateInput: $appleDistributionCertificateInput
+      accountId: $accountId
+    ) {
+      id
+    }
+  }
+}

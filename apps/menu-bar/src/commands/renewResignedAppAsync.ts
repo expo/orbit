@@ -1,6 +1,16 @@
+import { InternalError } from 'common-types';
+
 import { loadAppleId } from './appleAccountAsync';
 import { installAndLaunchAppAsync } from './installAndLaunchAppAsync';
-import { ResignProgressListener, runResignCliAsync } from './resignAndRetryAsync';
+import {
+  confirmCertRevokeAsync,
+  isCertBackupNoticeDue,
+  MAX_CERT_REVOKE_PROMPTS,
+  ResignCliResult,
+  ResignProgressListener,
+  runResignCliAsync,
+  showCertBackupNoticeAsync,
+} from './resignAndRetryAsync';
 import { uninstallAppAsync } from './uninstallAppAsync';
 import Alert from '../modules/Alert';
 import {
@@ -41,11 +51,41 @@ function confirmReplaceAsync(opts: {
 }
 
 /**
+ * Re-sign for a renewal. Revoking a certificate breaks apps signed with it on
+ * another Mac, so it needs the user's consent: an automatic renewal never asks
+ * and never consents — a conflict fails it, and the copy tells the user how to
+ * approve. A renewal the user asked for gets the same prompt as an install;
+ * resolves null when they cancel it.
+ *
+ * The caller holds the resign queue (utils/resignQueue) for the whole renewal,
+ * so the CLI runs directly here: queueing it again would wait for itself.
+ */
+async function resignForRenewalAsync(
+  opts: Omit<Parameters<typeof runResignCliAsync>[0], 'allowCertRevoke'>,
+  interactive: boolean
+): Promise<ResignCliResult | null> {
+  let allowCertRevoke: string[] | undefined;
+  for (let prompt = 0; ; prompt++) {
+    try {
+      return await runResignCliAsync({ ...opts, allowCertRevoke });
+    } catch (error) {
+      const conflict = error instanceof InternalError && error.code === 'APPLE_DEV_CERT_CONFLICT';
+      if (!conflict || !interactive || prompt >= MAX_CERT_REVOKE_PROMPTS) throw error;
+      const decision = await confirmCertRevokeAsync(error);
+      if (!decision) return null;
+      // After "Sign In to Expo" / "Try Again": again with no consent.
+      allowCertRevoke = decision.action === 'revoke' ? decision.certIds : undefined;
+    }
+  }
+}
+
+/**
  * Renew one resigned app: re-sign the preserved ORIGINAL ipa (never the
  * resigned output — its rewritten bundle id would register a second App ID and
  * burn free-account quota), then install it when the device is around.
  *
  * Throws on failure; callers own error handling (attention flag / lastError).
+ * Resolves null when the user cancelled an interactive renewal.
  */
 export async function renewResignedAppAsync(
   record: ResignedAppRecord,
@@ -55,21 +95,37 @@ export async function renewResignedAppAsync(
     interactive?: boolean;
     onProgress?: ResignProgressListener;
   }
-): Promise<RenewResult> {
+): Promise<RenewResult | null> {
   const attemptedAt = new Date().toISOString();
   updateResignedApp(record.id, { lastAttemptAt: attemptedAt });
   // Renew with the Apple ID that is signed in now: after an account switch the
   // record's original Apple ID has no session anymore, and the app follows the
   // user's current team (which also means a new identifier below).
   const appleId = loadAppleId() ?? record.appleId;
-  const result = await runResignCliAsync({
-    ipaPath: record.originalIpaPath,
-    udid: record.deviceUdid,
-    deviceName: record.deviceName,
-    appleId,
-    stripExtensions: record.stripExtensions,
-    onProgress: opts.onProgress,
-  });
+  const result = await resignForRenewalAsync(
+    {
+      ipaPath: record.originalIpaPath,
+      udid: record.deviceUdid,
+      deviceName: record.deviceName,
+      appleId,
+      stripExtensions: record.stripExtensions,
+      onProgress: opts.onProgress,
+    },
+    opts.interactive === true
+  );
+  if (!result) {
+    // The user cancelled, so nothing was attempted: put the previous stamp back,
+    // or the row would read "Renewing…" (and automatic retries wait) for nothing.
+    updateResignedApp(record.id, { lastAttemptAt: record.lastAttemptAt });
+    return null;
+  }
+  // The first certificate saved to the Expo account gets a one-time notice. A
+  // renewal the user started waits for its OK, so the alerts that may follow do
+  // not stack on it; an automatic one does not wait for anybody.
+  if (isCertBackupNoticeDue(result)) {
+    const dismissed = showCertBackupNoticeAsync();
+    if (opts.interactive) await dismissed;
+  }
   // A different team (or Apple refusing the old identifier) yields a new bundle
   // id. The record (and its managed dir) is keyed by it, so rebuild instead of
   // patching; upsertResignedApp drops the old record for the same app + device.

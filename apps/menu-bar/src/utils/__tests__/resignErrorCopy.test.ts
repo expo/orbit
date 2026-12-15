@@ -62,6 +62,63 @@ describe(describeResignError, () => {
     expect(copy.message).toMatch(/USB cable or Wi-Fi/);
   });
 
+  it('explains a certificate conflict nobody could approve, naming the certificate', () => {
+    const copy = describeResignError(
+      new InternalError('APPLE_DEV_CERT_CONFLICT', 'Apple already has a development certificate…', {
+        certsToRevoke: [{ id: 'CERT1', name: 'Work MacBook' }],
+      })
+    );
+    expect(copy.title).toBe('Certificate needs your approval');
+    expect(copy.message).toMatch(/Renew now/);
+    expect(copy.message).toContain('• Work MacBook — ID CERT1');
+  });
+
+  it.each([
+    ['signed-out', /because you aren’t signed in to Expo/, /you can sign in first/],
+    ['unavailable', /because Expo didn’t answer/, /you can try again first/],
+  ] as const)(
+    'says the Expo backup could not be checked when the conflict is `%s`',
+    (certBackup, because, remedy) => {
+      const copy = describeResignError(
+        new InternalError('APPLE_DEV_CERT_CONFLICT', 'Apple already has a development cert.', {
+          certsToRevoke: [{ id: 'CERT1', name: 'Work MacBook' }],
+          certBackup,
+        })
+      );
+      expect(copy.title).toBe('Certificate needs your attention');
+      expect(copy.message).toMatch(/couldn’t check your Expo account for a backup/);
+      expect(copy.message).toMatch(because);
+      expect(copy.message).toMatch(remedy);
+      expect(copy.message).toMatch(/Renew now/);
+      expect(copy.message).toContain('• Work MacBook — ID CERT1');
+    }
+  );
+
+  it('keeps the approval copy when the Expo backup was checked', () => {
+    const copy = describeResignError(
+      new InternalError('APPLE_DEV_CERT_CONFLICT', 'Apple already has a development cert.', {
+        certsToRevoke: [{ id: 'CERT1' }],
+        certBackup: 'checked',
+      })
+    );
+    expect(copy.title).toBe('Certificate needs your approval');
+    expect(copy.message).toMatch(/Orbit has to revoke it/);
+  });
+
+  it('points a dev certificate that cannot be revoked here to Xcode or the portal', () => {
+    const copy = describeResignError(
+      new InternalError(
+        'APPLE_RESIGN_FAILED',
+        'Apple refused a new development certificate (one already exists, or a certificate ' +
+          'request is pending), but lists no certificate that can be revoked from here. Resolve ' +
+          'it at https://developer.apple.com/account → Certificates, then try again.'
+      )
+    );
+    expect(copy.title).toBe('Development certificate blocked');
+    expect(copy.message).toMatch(/Manage Certificates/);
+    expect(copy.message).toMatch(/developer\.apple\.com/);
+  });
+
   it('falls through to the raw message for an unknown error', () => {
     const copy = describeResignError(new Error('something unexpected'));
     expect(copy.title).toBe('Something went wrong');

@@ -90,6 +90,7 @@ import SectionHeaderMenu from '../popover/SectionHeaderMenu';
 import { APPLE_APP_IDS_DONE_EVENT, AppleAppIdsEmitter } from '../utils/appleAppIdsEvents';
 import { waitForAppleAuthCompleteAsync } from '../utils/appleAuthEvents';
 import { authenticateAsync } from '../utils/auth';
+import { CERT_BACKUP_SETTING_TITLE } from '../utils/certBackup';
 import { getDeviceId, moveItem, orderDevices } from '../utils/device';
 import { RESIGN_ENABLED } from '../utils/featureFlags';
 import {
@@ -264,6 +265,14 @@ export function SettingsPane({ pane }: { pane: Pane }) {
   const toggleRecordAutoRenew = (record: ResignedAppRecord, value: boolean) => {
     updateResignedApp(record.id, { autoRenew: value });
     setResignedApps(listResignedApps());
+  };
+
+  const toggleBackUpSigningCertificate = (value: boolean) => {
+    setUserPreferences((prev) => {
+      const newPreferences = { ...prev, backUpSigningCertificate: value };
+      saveUserPreferences(newPreferences);
+      return newPreferences;
+    });
   };
 
   const toggleAutoRenewResignedApps = (value: boolean) => {
@@ -768,6 +777,24 @@ export function SettingsPane({ pane }: { pane: Pane }) {
               )}
             </Card>
             {appleAccountId ? <AppleAppIdsSection appleId={appleAccountId} /> : null}
+            <Section title="Signing certificate">
+              <Card>
+                <SettingRow
+                  title={CERT_BACKUP_SETTING_TITLE}
+                  subtitle="Your other computers reuse the certificate instead of revoking it">
+                  <Switch
+                    value={userPreferences.backUpSigningCertificate}
+                    onValueChange={toggleBackUpSigningCertificate}
+                  />
+                </SettingRow>
+              </Card>
+              <Text size="tiny" color="secondary">
+                When Orbit creates an Apple development certificate to re-sign a build, it saves the
+                certificate and its private key to your Expo account. Turning this off keeps new
+                certificates on this computer; one that is already saved stays in your account and
+                is still reused.
+              </Text>
+            </Section>
             <Section title="Resigned apps">
               <Card>
                 <SettingRow

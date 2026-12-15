@@ -25,6 +25,11 @@ export type UserPreferences = {
   autoRenewResignedApps: boolean;
   /** Signs in to development builds on simulators and emulators with the Orbit account. */
   signInToDevelopmentBuilds: boolean;
+  /**
+   * Saves a signing certificate that Orbit creates for resigning, with its private key, to the
+   * Expo account, so that other computers reuse it.
+   */
+  backUpSigningCertificate: boolean;
 };
 
 export const defaultUserPreferences: UserPreferences = {
@@ -35,6 +40,10 @@ export const defaultUserPreferences: UserPreferences = {
   // and signing in was an explicit user action.
   autoRenewResignedApps: true,
   signInToDevelopmentBuilds: true,
+  // On by default: without the backup, resigning on a second computer with a free Apple ID
+  // revokes the certificate of the first. The first backup shows a notice that names this
+  // setting.
+  backUpSigningCertificate: true,
   // Controls the whole iOS section (simulators on macOS, physical iPhones on all
   // platforms). Enabled everywhere so connected iPhones are discoverable.
   showIosSimulators: true,
@@ -149,6 +158,14 @@ export const saveLastRemoteSimulatorAppId = (appId: string) => {
   storage.set(lastRemoteSimulatorAppIdStorageKey, appId);
 };
 
+// Set once Orbit told the user that it saved a signing certificate to their Expo account.
+const certBackupNoticeShownStorageKey = 'cert-backup-notice-shown';
+export const hasShownCertBackupNotice = () =>
+  storage.getBoolean(certBackupNoticeShownStorageKey) === true;
+export const markCertBackupNoticeShown = () => {
+  storage.set(certBackupNoticeShownStorageKey, true);
+};
+
 export const resetStorage = () => {
   storage.clearAll();
 };
@@ -189,13 +206,14 @@ if (!storage.getBoolean(hasSetSessionFile) && Platform.OS !== 'web') {
   storage.set(hasSetSessionFile, true);
 }
 
-export function saveSessionSecret(sessionSecret: string | undefined) {
+/** Resolves when the CLI has the session too; the app's own storage has it at once. */
+export function saveSessionSecret(sessionSecret: string | undefined): Promise<void> {
   if (sessionSecret === undefined) {
     storage.delete(sessionSecretStorageKey);
   } else {
     storage.set(sessionSecretStorageKey, sessionSecret);
   }
-  setSessionAsync(sessionSecret ?? '');
+  return setSessionAsync(sessionSecret ?? '');
 }
 
 // The prefix that react-native-mmkv gives each key in `localStorage`.

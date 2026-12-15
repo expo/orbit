@@ -1,5 +1,12 @@
 import { InternalError } from 'common-types';
 
+import { certBackupCheckFromError, isCertBackupUnchecked } from './certBackup';
+import {
+  certBackupUncheckedReason,
+  certsToRevokeFromError,
+  describeConflictingCert,
+} from './certRevoke';
+
 export type ResignErrorCopy = { title: string; message: string };
 
 function getErrorCode(error: unknown): string | undefined {
@@ -136,7 +143,32 @@ export function describeResignError(
       : { title: 'Sign-in failed', message: 'Incorrect Apple ID or password.' };
   }
   if (code === 'APPLE_DEV_CERT_CONFLICT') {
-    return { title: 'Certificate conflict', message };
+    // The install flow asks before revoking; this is what's left when nobody
+    // could be asked (automatic renewals) or the prompt gave up.
+    const certs = certsToRevokeFromError(error) ?? [];
+    const listed = certs.length > 0 ? `\n\n${certs.map(describeConflictingCert).join('\n')}` : '';
+    const backup = certBackupCheckFromError(error);
+    if (isCertBackupUnchecked(backup)) {
+      // The key may be in the Expo backup: nobody looked. Don't say that Orbit has to revoke.
+      const { because, remedy } = certBackupUncheckedReason(backup);
+      return {
+        title: 'Certificate needs your attention',
+        message:
+          'Apple already has a development certificate for this Apple ID whose private key isn’t on this Mac, ' +
+          `and Orbit couldn’t check your Expo account for a backup of it because ${because}. ` +
+          'Without the key Orbit has to revoke the certificate to sign, which stops apps signed with it from opening, so it only does that with your OK. ' +
+          `Click “Renew now” in Settings → Resigned apps, or install the app again from Orbit: there you can ${remedy.toLowerCase()} first, or review and approve the revoke.` +
+          listed,
+      };
+    }
+    return {
+      title: 'Certificate needs your approval',
+      message:
+        'Apple already has a development certificate for this Apple ID, created on another Mac or by another tool, and its private key isn’t on this Mac. ' +
+        'Orbit has to revoke it to sign, which stops apps signed with it from opening, so it only does that with your OK. ' +
+        'Click “Renew now” in Settings → Resigned apps, or install the app again from Orbit, to review and approve it.' +
+        listed,
+    };
   }
   if (code === 'APPLE_RESIGN_FAILED') {
     if (/^no teams visible/i.test(message)) {
@@ -144,6 +176,21 @@ export function describeResignError(
         title: 'Re-signing failed',
         message:
           'Apple reports no teams for this account. Open developer.apple.com once with this Apple ID to accept the terms, then try again.',
+      };
+    }
+    // A free team holds one development certificate; Apple refused a new one
+    // but the one in the way (or a pending request) can't be revoked over this
+    // API. Only Xcode or the developer portal can clear it.
+    if (
+      /development certificate.*(lists no certificate that can be revoked|can.t be revoked from here)/i.test(
+        message
+      )
+    ) {
+      return {
+        title: 'Development certificate blocked',
+        message:
+          'Apple won’t issue a new development certificate for this Apple ID: one already exists or a certificate request is pending, and Orbit can’t revoke it. ' +
+          'Revoke it in Xcode (Settings → Accounts → Manage Certificates) or at developer.apple.com/account → Certificates, then try again.',
       };
     }
     // ipa-resign already retried with salted identifiers before giving up.

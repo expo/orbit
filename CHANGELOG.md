@@ -6,6 +6,9 @@
 
 ### 🎉 New features
 
+- Back up the Apple development certificate that Orbit creates to resign apps to your Expo account, and restore it from there, as the Expo web signer does. Resigning on another computer then reuses the certificate instead of creating a new one, which on a free Apple ID revokes the certificate the first computer signs with. Orbit tells you the first time it saves a certificate, and Settings → Apple ID → “Back up to your Expo account” turns the backup off (`--no-eas-cert-backup` or `ORBIT_EAS_CERT_BACKUP=0` for the CLI). (by [@gabrieldonadel](https://github.com/gabrieldonadel))
+- Ask before revoking an Apple development certificate that another Mac or tool created when resigning an app, naming each certificate and what revoking it breaks. Automatic renewals never revoke one; they ask you to renew from Settings → Resigned apps instead. When Orbit could not check your Expo account for a backup of the certificate, because you are signed out of Expo or Expo did not answer, it says so and offers to sign in or to try again before it revokes anything. Updates `ipa-resign` to 0.1.1, which no longer revokes certificates without consent and also backs up a certificate created before Orbit had an Expo backup. (by [@gabrieldonadel](https://github.com/gabrieldonadel))
+
 ### 🐛 Bug fixes
 
 - Fix the Windows app shipping without `win-export-certificate-and-key`, which made the CLI log `system trust load failed` on every start. The module failed to compile on the `windows-latest` runner and yarn skipped it. ([#420](https://github.com/expo/orbit/pull/420) by [@gabrieldonadel](https://github.com/gabrieldonadel))
