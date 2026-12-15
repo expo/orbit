@@ -113,7 +113,12 @@ export async function renewResignedAppAsync(
     },
     opts.interactive === true
   );
-  if (!result) return null;
+  if (!result) {
+    // The user cancelled, so nothing was attempted: put the previous stamp back,
+    // or the row would read "Renewing…" (and automatic retries wait) for nothing.
+    updateResignedApp(record.id, { lastAttemptAt: record.lastAttemptAt });
+    return null;
+  }
   // The first certificate saved to the Expo account gets a one-time notice. A
   // renewal the user started waits for its OK, so the alerts that may follow do
   // not stack on it; an automatic one does not wait for anybody.

@@ -2,7 +2,7 @@ import { InternalError } from 'common-types';
 
 import Alert from '../../modules/Alert';
 import MenuBarModule from '../../modules/MenuBarModule';
-import { ResignedAppRecord } from '../../modules/ResignedApps';
+import { ResignedAppRecord, updateResignedApp } from '../../modules/ResignedApps';
 import { authenticateAsync } from '../../utils/auth';
 import { CERT_BACKUP_NOTICE_MESSAGE, CERT_BACKUP_NOTICE_TITLE } from '../../utils/certBackup';
 import { runExclusive } from '../../utils/resignQueue';
@@ -475,6 +475,19 @@ describe(renewResignedAppAsync, () => {
       renewResignedAppAsync(record, { deviceConnected: false, interactive: true })
     ).resolves.toBeNull();
     expect(consentPerCall()).toEqual([undefined]);
+  });
+
+  it('restores the previous attempt time when the user declines', async () => {
+    const lastAttemptAt = '2026-12-06T00:00:00.000Z';
+    runCli.mockRejectedValueOnce(conflict([{ id: 'CERT1' }]));
+    answerAlerts(false);
+
+    await renewResignedAppAsync(
+      { ...record, lastAttemptAt },
+      { deviceConnected: false, interactive: true }
+    );
+
+    expect(jest.mocked(updateResignedApp)).toHaveBeenLastCalledWith(record.id, { lastAttemptAt });
   });
 
   it('offers to try again on a renewal the user started, and retries with no consent', async () => {
