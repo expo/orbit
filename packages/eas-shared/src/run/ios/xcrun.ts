@@ -125,6 +125,17 @@ function throwXcrunError(e: any): never {
       'The simulator is not booted. Orbit will attempt to boot it automatically.',
       { stderr: e.stderr }
     );
+  } else if (
+    // CoreSimulator SimError 401: runtime is missing or its disk image / cryptex mount is broken,
+    // even when `simctl list devices` still marks the simulator as available.
+    e.stderr?.match(/domain=com\.apple\.CoreSimulator\.SimError,\s*code=401\b/) ||
+    e.stderr?.match(/simulator runtime is not available/i)
+  ) {
+    const runtime = e.stderr.match(/The (.+?) simulator runtime is not available/i)?.[1];
+    const message = runtime
+      ? `The ${runtime} simulator runtime is not available. Select a simulator on another runtime in Orbit, or reinstall the ${runtime} runtime in Xcode Settings.`
+      : 'This simulator runtime is not available. Select a simulator on another runtime in Orbit, or reinstall the runtime in Xcode Settings.';
+    throw new InternalError('SIMULATOR_RUNTIME_NOT_AVAILABLE', message, { stderr: e.stderr });
   }
 
   if (Array.isArray(e.output)) {

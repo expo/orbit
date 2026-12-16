@@ -98,6 +98,44 @@ describe('xcrunAsync devicectl error mapping', () => {
   });
 });
 
+// `simctl boot` when a simulator's runtime mount is missing or corrupted. Verbatim shape.
+const SIMULATOR_RUNTIME_UNAVAILABLE = [
+  'An error was encountered processing the command (domain=com.apple.CoreSimulator.SimError, code=401):',
+  'The iOS 27.0 simulator runtime is not available.',
+  'runtime path not found',
+  'Download the iOS 27.0 simulator runtime from the Xcode Settings.',
+].join('\n');
+
+describe('xcrunAsync simctl error mapping', () => {
+  it('maps a missing simulator runtime to a user-friendly error naming the runtime', async () => {
+    mockSpawnAsync.mockRejectedValueOnce(devicectlFailure(SIMULATOR_RUNTIME_UNAVAILABLE));
+
+    await expect(
+      xcrunAsync(['simctl', 'boot', '690A5D19-F549-45BF-8B75-03A1B1B95472'])
+    ).rejects.toMatchObject({
+      name: 'InternalError',
+      code: 'SIMULATOR_RUNTIME_NOT_AVAILABLE',
+      message:
+        'The iOS 27.0 simulator runtime is not available. Select a simulator on another runtime in Orbit, or reinstall the iOS 27.0 runtime in Xcode Settings.',
+    });
+  });
+
+  it('maps CoreSimulator SimError 401 without a runtime name to a generic friendly error', async () => {
+    mockSpawnAsync.mockRejectedValueOnce(
+      devicectlFailure(
+        'An error was encountered processing the command (domain=com.apple.CoreSimulator.SimError, code=401):\nruntime path not found'
+      )
+    );
+
+    await expect(xcrunAsync(['simctl', 'boot', 'udid'])).rejects.toMatchObject({
+      name: 'InternalError',
+      code: 'SIMULATOR_RUNTIME_NOT_AVAILABLE',
+      message:
+        'This simulator runtime is not available. Select a simulator on another runtime in Orbit, or reinstall the runtime in Xcode Settings.',
+    });
+  });
+});
+
 // devicectl's control channel to the phone dropping for a moment, e.g. right
 // after an install. Verbatim shape.
 const CONNECTION_DROPPED = [

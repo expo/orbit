@@ -8,6 +8,8 @@
 
 ### 🐛 Bug fixes
 
+- Show a user-friendly alert when booting an iOS simulator fails (including when its simulator runtime is unavailable) when launching from the popover or opening an Expo Go link.
+
 ### 💡 Others
 
 ## 2.10.2 — 2026-12-16
