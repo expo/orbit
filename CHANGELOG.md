@@ -6,6 +6,8 @@
 
 ### 🎉 New features
 
+- Allow `imessage.expo.app` to detect and launch apps in Orbit. (by [@brentvatne](https://github.com/brentvatne))
+
 ### 🐛 Bug fixes
 
 ### 💡 Others

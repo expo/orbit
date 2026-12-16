@@ -7,6 +7,7 @@ import spawnCliAsync from '../../modules/menu-bar/electron/spawnCliAsync';
 
 const PORTS = [35783, 47909, 44171, 50799];
 const WHITELISTED_DOMAINS = ['expo.dev', 'expo.test', 'exp.host', 'localhost'];
+const WHITELISTED_HOSTS = ['imessage.expo.app'];
 
 export class LocalServer {
   app: Express;
@@ -20,7 +21,7 @@ export class LocalServer {
   setupMiddlewares() {
     this.app.use((req, res, next) => {
       const origin = req.get('origin');
-      if (!origin || !WHITELISTED_DOMAINS.includes(this.extractRootDomain(origin))) {
+      if (!origin || !this.isWhitelistedOrigin(origin)) {
         res.sendStatus(403);
         return;
       }
@@ -80,6 +81,18 @@ export class LocalServer {
           console.error(`Server start error: ${err.message}`);
         }
       });
+  }
+
+  isWhitelistedOrigin(origin: string): boolean {
+    try {
+      const host = new URL(origin).hostname.toLowerCase();
+      if (WHITELISTED_HOSTS.includes(host)) {
+        return true;
+      }
+    } catch {
+      // Fall through to extractRootDomain
+    }
+    return WHITELISTED_DOMAINS.includes(this.extractRootDomain(origin).toLowerCase());
   }
 
   extractRootDomain(urlString: string) {
