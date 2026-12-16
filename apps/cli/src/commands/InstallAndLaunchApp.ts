@@ -5,6 +5,7 @@ import {
   AppleDevice,
   detectAppleAppType,
 } from 'eas-shared';
+import { InternalError } from 'common-types';
 import { Platform } from 'common-types/build/cli-commands';
 
 import { installOnRemoteSimulatorAsync, isRemoteSimulatorId } from './RemoteSimulator';
@@ -86,12 +87,14 @@ async function installAndLaunchIOSAppAsync(
     );
   }
   const appId = await AppleDevice.getBundleIdentifierForBinaryAsync(appPath);
-  await AppleDevice.installOnDeviceAsync({
-    bundleIdentifier: appId,
-    bundle: appPath,
-    appDeltaDirectory: AppleDevice.getAppDeltaDirectory(appId),
-    udid: deviceId,
-  });
+  await withInstallDeadline(
+    AppleDevice.installOnDeviceAsync({
+      bundleIdentifier: appId,
+      bundle: appPath,
+      appDeltaDirectory: AppleDevice.getAppDeltaDirectory(appId),
+      udid: deviceId,
+    })
+  );
 
   if (launchURL) {
     try {
@@ -150,4 +153,29 @@ async function installAndLaunchAndroidAppAsync(
     }
   }
   await Emulator.startAppAsync(device, packageName, activityName);
+}
+
+// An iPhone that usbmux reaches only through Wi-Fi sync can take many minutes per file, and
+// nothing in that upload times out, so the install would wait for hours.
+// ponytail: one deadline for the whole install; a per-file stall timeout in AFCClient if 10 min is too coarse.
+export const DEVICE_INSTALL_TIMEOUT_MS = 10 * 60 * 1000;
+
+export function withInstallDeadline<T>(
+  install: Promise<T>,
+  timeoutMs = DEVICE_INSTALL_TIMEOUT_MS
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(
+        new InternalError(
+          'APPLE_DEVICE_INSTALL_TIMEOUT',
+          `The install did not finish in ${Math.round(timeoutMs / 60000)} minutes. The connection to the device is too slow: connect it with a cable, or unlock it and keep it near this computer, then try again.`
+        )
+      );
+      // The stalled upload keeps its sockets open, so the process would not end by itself.
+      setTimeout(() => process.exit(1), 1000).unref();
+    }, timeoutMs);
+  });
+  return Promise.race([install, deadline]).finally(() => clearTimeout(timer));
 }

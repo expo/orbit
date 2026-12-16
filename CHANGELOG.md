@@ -8,6 +8,8 @@
 
 ### 🐛 Bug fixes
 
+- Fix renewing an app for an iPhone reached only over a slow Wi-Fi connection: the row now shows "Installing on your device…" instead of "Finishing up…", and the install stops after 10 minutes with a message to connect the device with a cable, instead of waiting for hours. (by [@gabrieldonadel](https://github.com/gabrieldonadel))
+
 ### 💡 Others
 
 ## 2.10.1 — 2026-12-15
