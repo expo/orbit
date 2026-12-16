@@ -6,11 +6,15 @@
 
 ### 🎉 New features
 
-- Allow `imessage.expo.app` to detect and launch apps in Orbit. (by [@brentvatne](https://github.com/brentvatne))
-
 ### 🐛 Bug fixes
 
 ### 💡 Others
+
+## 2.10.2 — 2026-12-16
+
+### 🎉 New features
+
+- Allow `imessage.expo.app` to detect and launch apps in Orbit. ([#430](https://github.com/expo/orbit/pull/430) by [@brentvatne](https://github.com/brentvatne))
 
 ## 2.10.1 — 2026-12-15
 
