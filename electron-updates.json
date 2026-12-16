@@ -3,6 +3,22 @@
   "link": "https://raw.githubusercontent.com/expo/orbit/main/electron-updates.json",
   "versions": [
     {
+      "version": "2.10.2",
+      "pub_date": "2026-12-16",
+      "release_notes": "      <h3 id=\"-new-features\">🎉 New features</h3>\n      <ul>\n        <li>Allow <code>imessage.expo.app</code> to detect and launch apps in Orbit. (<a href=\"https://github.com/expo/orbit/pull/430\">#430</a> by <a href=\"https://github.com/brentvatne\">@brentvatne</a>)</li>\n      </ul>",
+      "builds": {
+        "win32-x64": {
+          "url": "https://github.com/expo/orbit/releases/download/expo-orbit-v2.10.2/"
+        },
+        "linux-deb-x64": {
+          "url": "https://github.com/expo/orbit/releases/download/expo-orbit-v2.10.2/expo-orbit_2.10.2_amd64.deb"
+        },
+        "linux-rpm-x64": {
+          "url": "https://github.com/expo/orbit/releases/download/expo-orbit-v2.10.2/expo-orbit-2.10.2-1.x86_64.rpm"
+        }
+      }
+    },
+    {
       "version": "2.10.1",
       "pub_date": "2026-12-16",
       "release_notes": "      <h3 id=\"-new-features\">🎉 New features</h3>\n      <ul>\n        <li>Back up the Apple development certificate that Orbit creates to resign apps to your Expo account, and restore it from there, as the Expo web signer does. Resigning on another computer then reuses the certificate instead of creating a new one, which on a free Apple ID revokes the certificate the first computer signs with. Orbit tells you the first time it saves a certificate, and Settings → Apple ID → “Back up to your Expo account” turns the backup off (<code>--no-eas-cert-backup</code> or <code>ORBIT_EAS_CERT_BACKUP=0</code> for the CLI). (by <a href=\"https://github.com/gabrieldonadel\">@gabrieldonadel</a>)</li>\n        <li>Ask before revoking an Apple development certificate that another Mac or tool created when resigning an app, naming each certificate and what revoking it breaks. Automatic renewals never revoke one; they ask you to renew from Settings → Resigned apps instead. When Orbit could not check your Expo account for a backup of the certificate, because you are signed out of Expo or Expo did not answer, it says so and offers to sign in or to try again before it revokes anything. Updates <code>ipa-resign</code> to 0.1.1, which no longer revokes certificates without consent and also backs up a certificate created before Orbit had an Expo backup. (by <a href=\"https://github.com/gabrieldonadel\">@gabrieldonadel</a>)</li>\n      </ul>\n      <h3 id=\"-bug-fixes\">🐛 Bug fixes</h3>\n      <ul>\n        <li>Fix the Windows app shipping without <code>win-export-certificate-and-key</code>, which made the CLI log <code>system trust load failed</code> on every start. The module failed to compile on the <code>windows-latest</code> runner and yarn skipped it. (<a href=\"https://github.com/expo/orbit/pull/420\">#420</a> by <a href=\"https://github.com/gabrieldonadel\">@gabrieldonadel</a>)</li>\n        <li>Fix the tray popover staying blank after first-run onboarding in Electron.</li>\n        <li>Fix the \"Install without them\" fallback never being offered when resigning an app with extensions or a Watch app hits the free-team App ID limit or an unsupported nested bundle. (<a href=\"https://github.com/expo/orbit/pull/422\">#422</a> by <a href=\"https://github.com/gabrieldonadel\">@gabrieldonadel</a>)</li>\n        <li>Fix installing and resigning apps for an iPhone or iPad on macOS: fall back to <code>devicectl</code> when usbmux installs fail (and no longer exit silently when the device drops the connection), repack resigned IPAs in seconds instead of about a minute with <code>ipa-resign</code> 0.0.30, and fix Apple ID sign-in and app renewals on macOS 27 by shipping <code>ipa-resign</code>'s <code>anisette-emu.node</code> and updating hermes-node (<a href=\"https://github.com/gabrieldonadel/hermes-node/pull/3\">gabrieldonadel/hermes-node#3</a>, <a href=\"https://github.com/gabrieldonadel/hermes-node/pull/4\">#4</a>, <a href=\"https://github.com/gabrieldonadel/hermes-node/pull/5\">#5</a>). (<a href=\"https://github.com/expo/orbit/pull/427\">#427</a> by <a href=\"https://github.com/gabrieldonadel\">@gabrieldonadel</a>)</li>\n      </ul>",
