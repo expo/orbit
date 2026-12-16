@@ -5,6 +5,7 @@ internal import MenuBar
 
 private let PORTS = [35783, 47909, 44171, 50799]
 private let WHITELISTED_DOMAINS = ["expo.dev", "expo.test", "exp.host", "localhost"]
+private let WHITELISTED_HOSTS = ["imessage.expo.app"]
 
 @objc class SwifterWrapper: NSObject {
   let server = HttpServer()
@@ -17,7 +18,7 @@ private let WHITELISTED_DOMAINS = ["expo.dev", "expo.test", "exp.host", "localho
         return .forbidden
       }
 
-      if !WHITELISTED_DOMAINS.contains(self.extractRootDomain(from: origin)) {
+      if !self.isWhitelistedOrigin(origin) {
         return .forbidden
       }
 
@@ -110,6 +111,13 @@ private let WHITELISTED_DOMAINS = ["expo.dev", "expo.test", "exp.host", "localho
     } catch {
       print("Server start error: \(error)")
     }
+  }
+
+  private func isWhitelistedOrigin(_ origin: String) -> Bool {
+    if let host = URL(string: origin)?.host?.lowercased(), WHITELISTED_HOSTS.contains(host) {
+      return true
+    }
+    return WHITELISTED_DOMAINS.contains(self.extractRootDomain(from: origin).lowercased())
   }
 
   private func extractRootDomain(from urlString: String) -> String {
