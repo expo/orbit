@@ -12,7 +12,6 @@ it('starts a session with Expo Go and the link to open', async () => {
   await bootDeviceAsync({
     platform: 'ios',
     id: 'eas:ios',
-    audio: true,
     remote: {
       appId: 'app',
       deviceIdentifier: 'iPhone 18 Pro',
@@ -30,6 +29,7 @@ it('starts a session with Expo Go and the link to open', async () => {
       'ios',
       '--id',
       'eas:ios',
+      '--no-audio',
       '--app-id',
       'app',
       '--open-url',

@@ -527,8 +527,8 @@ function Core(props: Props) {
       }),
     [accounts, pinnedApps, remoteAccounts, remoteProjectId]
   );
-  // A new session can start only with access to Expo Simulators and a project to run under.
-  // Without them, a launch that the default would send to a new session goes to a local device.
+  // An Expo Go link starts a new session only with access to Expo Simulators and a project to
+  // run under. Without them it goes to a local device, as it did before Orbit could start one.
   const canStartNewSession = remoteStatus === 'ready' && remoteProjects.length > 0;
   // Until Orbit knows the access and the projects, `canStartNewSession` can still change.
   const isLoadingRemote =
@@ -691,7 +691,7 @@ function Core(props: Props) {
       if (!platform) {
         return undefined;
       }
-      if (!deviceId && canStartNewSession && getBuildNewSessionTarget(appURI)) {
+      if (!deviceId && getBuildNewSessionTarget(appURI)) {
         return getNewRemoteSession(platform);
       }
       const id = deviceId ?? selectedDevicesIds[platform];
@@ -699,7 +699,7 @@ function Core(props: Props) {
         (session) => session.id === id && getDeviceOS(session) === platform
       );
     },
-    [canStartNewSession, getBuildNewSessionTarget, remoteSessions, selectedDevicesIds]
+    [getBuildNewSessionTarget, remoteSessions, selectedDevicesIds]
   );
 
   // The "+" of the Expo Simulators section.
@@ -1617,8 +1617,8 @@ function Core(props: Props) {
 
   // A link that would start a new session waits until Orbit knows the access to Expo Simulators
   // and the projects, which happens to a link that opened Orbit. It waits at most
-  // MAX_DEEP_LINK_WAIT_MS from when it came, and then goes to a local device. Other links do not
-  // wait.
+  // MAX_DEEP_LINK_WAIT_MS from when it came; an Expo Go link then goes to a local device. Other
+  // links do not wait.
   const [waitingDeepLinks, setWaitingDeepLinks] = useState<{ url: string; deadline: number }[]>([]);
   // A failed first request leaves the access unknown for good: after one wait ends that way,
   // links no longer wait.
