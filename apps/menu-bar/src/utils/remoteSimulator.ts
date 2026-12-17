@@ -166,14 +166,14 @@ export const SUGGESTED_REMOTE_DEVICES = {
 };
 
 // A default device id with this prefix means "start a new session on this device model for
-// each build". It is not the id of a session.
+// each launch": of a build, or of a link that opens in Expo Go. It is not the id of a session.
 const NEW_REMOTE_SESSION_PREFIX = `${REMOTE_SIMULATOR_ID_PREFIX}new:`;
 
 export function getNewRemoteSessionId(deviceIdentifier: string) {
   return `${NEW_REMOTE_SESSION_PREFIX}${deviceIdentifier}`;
 }
 
-/** The device model of a "new session for each build" default, or undefined for other ids. */
+/** The device model of a "new session for each launch" default, or undefined for other ids. */
 export function getNewRemoteSessionDevice(deviceId: string | undefined): string | undefined {
   return deviceId?.startsWith(NEW_REMOTE_SESSION_PREFIX)
     ? deviceId.slice(NEW_REMOTE_SESSION_PREFIX.length)
@@ -182,18 +182,19 @@ export function getNewRemoteSessionDevice(deviceId: string | undefined): string 
 
 /**
  * The platform of the new session that an Expo Go link starts, or undefined when the link goes to
- * a local device. As on the local path, the iOS default comes first.
+ * a local device. As on the local path, the iOS default comes first. A listed device is a local
+ * device or a session; a default that is neither is skipped, as the local path skips it.
  */
 export function getExpoGoNewSessionPlatform(
   selectedDevicesIds: { ios?: string; android?: string },
-  isLocalDevice: (platform: 'ios' | 'android', id: string) => boolean
+  isListedDevice: (platform: 'ios' | 'android', id: string) => boolean
 ): 'ios' | 'android' | undefined {
   for (const platform of ['ios', 'android'] as const) {
     const id = selectedDevicesIds[platform];
     if (getNewRemoteSessionDevice(id)) {
       return platform;
     }
-    if (id && isLocalDevice(platform, id)) {
+    if (id && isListedDevice(platform, id)) {
       return undefined;
     }
   }
@@ -211,7 +212,10 @@ export function getNewRemoteSession(platform: 'ios' | 'android'): RemoteSimulato
   };
 }
 
-/** The choices of the "New simulator session" window, besides the platform and the project. */
+/**
+ * The choices of a new session besides the platform and the project: from the "New simulator
+ * session" window, or from a link that opens in Expo Go.
+ */
 export type RemoteSimulatorStartOptions = {
   name?: string;
   deviceIdentifier?: string;
@@ -219,6 +223,8 @@ export type RemoteSimulatorStartOptions = {
   expoGo?: boolean;
   sdkVersion?: string;
   archiveUrl?: string;
+  /** A URL to open when the session starts, in the build or in Expo Go. */
+  openUrl?: string;
   launchArgs?: string[];
   tags?: string[];
   /** `agent-device`, `argent` or `appium`. */

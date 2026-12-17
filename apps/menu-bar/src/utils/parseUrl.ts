@@ -115,6 +115,24 @@ export function identifyAndParseDeeplinkURL(deeplinkURLString: string): Deeplink
   throw new Error('Unsupported URL');
 }
 
+/**
+ * Whether a link can start an Expo Simulators session when that is the default: an Expo Go link
+ * or a build, with no device of its own. A link that cannot be read cannot.
+ */
+export function canStartRemoteSession(deeplinkURLString: string): boolean {
+  try {
+    const info = identifyAndParseDeeplinkURL(deeplinkURLString);
+    return (
+      (info.urlType === URLType.GO ||
+        info.urlType === URLType.SNACK ||
+        info.urlType === URLType.EXPO_BUILD) &&
+      !('deviceId' in info && info.deviceId)
+    );
+  } catch {
+    return false;
+  }
+}
+
 function getUrlFromSearchParams(searchParams: URLSearchParams): string {
   const url = searchParams.get('url');
   if (!url) {

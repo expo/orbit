@@ -7,10 +7,7 @@ type BootDeviceAsyncOptions = {
   id: string;
   audio?: boolean;
   /** Expo Simulators only: the project the session runs under, and a build to start it with. */
-  remote?: RemoteSimulatorStartOptions & {
-    appId: string;
-    openUrl?: string;
-  };
+  remote?: RemoteSimulatorStartOptions & { appId: string };
 };
 
 export const bootDeviceAsync = async (
