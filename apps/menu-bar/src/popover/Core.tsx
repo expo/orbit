@@ -1008,11 +1008,7 @@ function Core(props: Props) {
         });
       } catch (error) {
         if (error instanceof Error) {
-          const title =
-            error instanceof InternalError && error.code === 'SIMULATOR_RUNTIME_NOT_AVAILABLE'
-              ? `Could not boot ${device.name}`
-              : 'Something went wrong';
-          Alert.alert(title, error.message);
+          Alert.alert('Something went wrong', error.message);
         }
         console.log(`error: ${JSON.stringify(error)}`);
       } finally {
