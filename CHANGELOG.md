@@ -10,6 +10,8 @@
 
 ### 🐛 Bug fixes
 
+- Show a user-friendly alert when booting an iOS simulator fails (including when its simulator runtime is unavailable) when launching from the popover or opening an Expo Go link. ([#431](https://github.com/expo/orbit/pull/431) by [@brentvatne](https://github.com/brentvatne))
+
 ### 💡 Others
 
 ## 2.10.2 — 2026-12-16

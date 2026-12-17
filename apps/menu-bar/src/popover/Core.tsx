@@ -1007,8 +1007,12 @@ function Core(props: Props) {
           sdkVersion,
         });
       } catch (error) {
-        if (error instanceof InternalError) {
-          Alert.alert('Something went wrong', error.message);
+        if (error instanceof Error) {
+          const title =
+            error instanceof InternalError && error.code === 'SIMULATOR_RUNTIME_NOT_AVAILABLE'
+              ? `Could not boot ${device.name}`
+              : 'Something went wrong';
+          Alert.alert(title, error.message);
         }
         console.log(`error: ${JSON.stringify(error)}`);
       } finally {
@@ -2004,7 +2008,14 @@ function Core(props: Props) {
                       await bootRemoteSimulator(platform as 'ios' | 'android');
                       return;
                     }
-                    await bootDeviceAsync({ platform, id, audio: !emulatorWithoutAudio });
+                    try {
+                      await bootDeviceAsync({ platform, id, audio: !emulatorWithoutAudio });
+                    } catch (error) {
+                      if (error instanceof Error) {
+                        Alert.alert(`Could not launch ${device.name}`, error.message);
+                      }
+                      return;
+                    }
                     refetch();
                   }}
                   {...(isVirtualDevice(device) && {
