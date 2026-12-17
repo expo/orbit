@@ -1620,6 +1620,9 @@ function Core(props: Props) {
   // MAX_DEEP_LINK_WAIT_MS from when it came, and then goes to a local device. Other links do not
   // wait.
   const [waitingDeepLinks, setWaitingDeepLinks] = useState<{ url: string; deadline: number }[]>([]);
+  // A failed first request leaves the access unknown for good: after one wait ends that way,
+  // links no longer wait.
+  const hasRemoteWaitTimedOut = useRef(false);
   // The handler changes with every task and device list, which must not restart the wait.
   const handleDeepLinkRef = useRef(handleDeepLink);
   handleDeepLinkRef.current = handleDeepLink;
@@ -1629,7 +1632,7 @@ function Core(props: Props) {
         if (props.isDevWindow) {
           return;
         }
-        if (isLoadingRemote && targetsNewSession(url)) {
+        if (isLoadingRemote && !hasRemoteWaitTimedOut.current && targetsNewSession(url)) {
           const deadline = Date.now() + MAX_DEEP_LINK_WAIT_MS;
           setWaitingDeepLinks((prev) => prev.concat({ url, deadline }));
           return;
@@ -1651,6 +1654,7 @@ function Core(props: Props) {
       if (!due.length) {
         return;
       }
+      hasRemoteWaitTimedOut.current ||= isLoadingRemote;
       setWaitingDeepLinks((prev) => prev.filter((link) => !due.includes(link)));
       due.forEach(({ url }) => handleDeepLinkRef.current(url));
     };
