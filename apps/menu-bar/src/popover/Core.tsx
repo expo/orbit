@@ -1,7 +1,7 @@
 import { Config, InternalError } from 'common-types';
 import { MultipleAppsInTarballErrorDetails } from 'common-types/build/InternalError';
 import { Device, RemoteSimulator } from 'common-types/build/devices';
-import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SectionList, TouchableOpacity } from 'react-native';
 
 import AccountRow, { ACCOUNT_ROW_HEIGHT } from './AccountRow';
@@ -85,7 +85,6 @@ import { RESIGN_ENABLED } from '../utils/featureFlags';
 import { MenuBarStatus, Task, describeResignStep, resignStepProgress } from '../utils/helpers';
 import {
   URLType,
-  canStartRemoteSession,
   getPlatformFromURI,
   handleAuthUrl,
   identifyAndParseDeeplinkURL,
@@ -173,10 +172,11 @@ const openRemoteSessionInBrowser = (session: RemoteSimulator) => {
   );
 };
 
-// The id of the task of a build that goes to a session.
+// The id of the task of a launch that goes to a session: of a build, or of an Expo Go link.
 const getRemoteTaskId = (appURI: string) => `remote:${appURI}`;
 
-// How long a link that opened Orbit waits for the access to Expo Simulators and the projects.
+// How long a link that would start a new session waits for the access to Expo Simulators and
+// the projects.
 const MAX_DEEP_LINK_WAIT_MS = 15_000;
 
 function Core(props: Props) {
@@ -517,14 +517,49 @@ function Core(props: Props) {
 
   // A session needs a project to run under. Orbit asks once and then reuses the answer;
   // `change` asks again. Returns undefined when the user cancels or no project can be used.
-  const chooseRemoteProject = useCallback(
-    async ({ change = false } = {}) => {
-      const projects = getRemoteSimulatorProjects({
+  const remoteProjects = useMemo(
+    () =>
+      getRemoteSimulatorProjects({
         remoteAccounts,
         accounts,
         pinnedApps,
         lastAppId: remoteProjectId,
-      });
+      }),
+    [accounts, pinnedApps, remoteAccounts, remoteProjectId]
+  );
+  // A new session can start only with access to Expo Simulators and a project to run under.
+  // Without them, a launch that the default would send to a new session goes to a local device.
+  const canStartNewSession = remoteStatus === 'ready' && remoteProjects.length > 0;
+  // Until Orbit knows the access and the projects, `canStartNewSession` can still change.
+  const isLoadingRemote =
+    remoteStatus === 'loading' || (remoteStatus === 'ready' && appsLoading && !accounts);
+
+  // The platform of the new session that the default starts for an Expo Go link, or for a
+  // build, before the access and the projects count. A device id from a link never starts one:
+  // a link must not choose to use the plan.
+  const getExpoGoNewSessionTarget = useCallback(
+    () =>
+      getExpoGoNewSessionPlatform(
+        selectedDevicesIds,
+        (platform, id) =>
+          devicesPerPlatform[platform].devices.has(id) ||
+          remoteSessions.some((session) => session.id === id)
+      ),
+    [devicesPerPlatform, remoteSessions, selectedDevicesIds]
+  );
+  const getBuildNewSessionTarget = useCallback(
+    (appURI: string) => {
+      const platform = getRemoteArchivePlatform(appURI);
+      return platform && getNewRemoteSessionDevice(selectedDevicesIds[platform])
+        ? platform
+        : undefined;
+    },
+    [selectedDevicesIds]
+  );
+
+  const chooseRemoteProject = useCallback(
+    async ({ change = false } = {}) => {
+      const projects = remoteProjects;
       if (!projects.length) {
         Alert.alert(
           'No project found',
@@ -552,7 +587,7 @@ function Core(props: Props) {
         return undefined; // Cancelled.
       }
     },
-    [accounts, pinnedApps, remoteAccounts, remoteProjectId]
+    [remoteProjects, remoteProjectId]
   );
   // Starts an Expo Simulators session, optionally with a build. Every start goes through here,
   // and more than one session can start at the same time.
@@ -656,9 +691,7 @@ function Core(props: Props) {
       if (!platform) {
         return undefined;
       }
-      // Only the default that the user selected can ask for a new session. A device id from
-      // a link cannot: a link must not start a session that uses the plan.
-      if (!deviceId && getNewRemoteSessionDevice(selectedDevicesIds[platform])) {
+      if (!deviceId && canStartNewSession && getBuildNewSessionTarget(appURI)) {
         return getNewRemoteSession(platform);
       }
       const id = deviceId ?? selectedDevicesIds[platform];
@@ -666,7 +699,7 @@ function Core(props: Props) {
         (session) => session.id === id && getDeviceOS(session) === platform
       );
     },
-    [remoteSessions, selectedDevicesIds]
+    [canStartNewSession, getBuildNewSessionTarget, remoteSessions, selectedDevicesIds]
   );
 
   // The "+" of the Expo Simulators section.
@@ -912,18 +945,9 @@ function Core(props: Props) {
   const launchingBuilds = useRef(new Set<string>());
   const handleExpoGoUrl = useCallback(
     async (url: string, sdkVersion?: string | null, deviceId?: string) => {
-      // With a new session as the default, the link opens in Expo Go in a new session. As for a
-      // build, only that default starts a session: a device id from the link does not. Without
-      // access to Expo Simulators the default does not show, and the link goes to a local device.
+      // With a new session as the default, the link opens in Expo Go in a new session.
       const remotePlatform =
-        deviceId || remoteStatus !== 'ready'
-          ? undefined
-          : getExpoGoNewSessionPlatform(
-              selectedDevicesIds,
-              (platform, id) =>
-                devicesPerPlatform[platform].devices.has(id) ||
-                remoteSessions.some((session) => session.id === id)
-            );
+        !deviceId && canStartNewSession ? getExpoGoNewSessionTarget() : undefined;
       if (remotePlatform) {
         const taskId = getRemoteTaskId(url);
         if (tasks.has(taskId) || launchingBuilds.current.has(taskId)) {
@@ -997,9 +1021,8 @@ function Core(props: Props) {
       ensureDeviceIsRunning,
       getAvailableDeviceForExpoGo,
       bootRemoteSimulator,
-      devicesPerPlatform,
-      remoteSessions,
-      remoteStatus,
+      canStartNewSession,
+      getExpoGoNewSessionTarget,
       selectedDevicesIds,
       tasks,
       findDeviceById,
@@ -1552,7 +1575,7 @@ function Core(props: Props) {
             break;
           case URLType.SNACK:
             Analytics.track(Event.LAUNCH_SNACK);
-            handleExpoGoUrl(url);
+            handleExpoGoUrl(url, undefined, deeplinkInfo.deviceId);
             break;
           case URLType.EXPO_UPDATE:
             Analytics.track(Event.LAUNCH_EXPO_UPDATE);
@@ -1572,45 +1595,73 @@ function Core(props: Props) {
     [handleExpoGoUrl, handleUpdateUrl, installAppFromURI]
   );
 
-  // A link that can start a session waits while Orbit still reads the access to Expo Simulators
-  // and the projects, when a default is a new session: until then it could not start one. This
-  // happens to a link that opened Orbit. Other links do not wait.
-  const [waitingDeepLinks, setWaitingDeepLinks] = useState<string[]>([]);
-  const isLoadingRemote = remoteStatus === 'loading' || (appsLoading && !accounts);
-  const defaultsToNewSession = (['ios', 'android'] as const).some(
-    (platform) => !!getNewRemoteSessionDevice(selectedDevicesIds[platform])
+  // Whether the default would send this link to a new session once Orbit knows the access and
+  // the projects.
+  const targetsNewSession = useCallback(
+    (deeplinkUrl: string) => {
+      try {
+        const info = identifyAndParseDeeplinkURL(deeplinkUrl);
+        if ('deviceId' in info && info.deviceId) {
+          return false;
+        }
+        if (info.urlType === URLType.GO || info.urlType === URLType.SNACK) {
+          return !!getExpoGoNewSessionTarget();
+        }
+        return info.urlType === URLType.EXPO_BUILD && !!getBuildNewSessionTarget(info.url);
+      } catch {
+        return false;
+      }
+    },
+    [getExpoGoNewSessionTarget, getBuildNewSessionTarget]
   );
+
+  // A link that would start a new session waits until Orbit knows the access to Expo Simulators
+  // and the projects, which happens to a link that opened Orbit. It waits at most
+  // MAX_DEEP_LINK_WAIT_MS from when it came, and then goes to a local device. Other links do not
+  // wait.
+  const [waitingDeepLinks, setWaitingDeepLinks] = useState<{ url: string; deadline: number }[]>([]);
+  // The handler changes with every task and device list, which must not restart the wait.
+  const handleDeepLinkRef = useRef(handleDeepLink);
+  handleDeepLinkRef.current = handleDeepLink;
   useDeepLinking(
     useCallback(
       ({ url }) => {
         if (props.isDevWindow) {
           return;
         }
-        if (defaultsToNewSession && isLoadingRemote && canStartRemoteSession(url)) {
-          setWaitingDeepLinks((prev) => prev.concat(url));
+        if (isLoadingRemote && targetsNewSession(url)) {
+          const deadline = Date.now() + MAX_DEEP_LINK_WAIT_MS;
+          setWaitingDeepLinks((prev) => prev.concat({ url, deadline }));
           return;
         }
         handleDeepLink(url);
       },
-      [props.isDevWindow, defaultsToNewSession, isLoadingRemote, handleDeepLink]
+      [props.isDevWindow, isLoadingRemote, targetsNewSession, handleDeepLink]
     )
   );
   useEffect(() => {
     if (!waitingDeepLinks.length) {
       return;
     }
-    const handleWaitingDeepLinks = () => {
-      setWaitingDeepLinks([]);
-      waitingDeepLinks.forEach(handleDeepLink);
+    const handleDueDeepLinks = () => {
+      const now = Date.now();
+      const due = isLoadingRemote
+        ? waitingDeepLinks.filter(({ deadline }) => deadline <= now)
+        : waitingDeepLinks;
+      if (!due.length) {
+        return;
+      }
+      setWaitingDeepLinks((prev) => prev.filter((link) => !due.includes(link)));
+      due.forEach(({ url }) => handleDeepLinkRef.current(url));
     };
-    if (!defaultsToNewSession || !isLoadingRemote) {
-      handleWaitingDeepLinks();
+    handleDueDeepLinks();
+    if (!isLoadingRemote) {
       return;
     }
-    // A first request that fails leaves the access unknown. The links then go to a local device.
-    const timeout = setTimeout(handleWaitingDeepLinks, MAX_DEEP_LINK_WAIT_MS);
+    const nextDeadline = Math.min(...waitingDeepLinks.map(({ deadline }) => deadline));
+    const timeout = setTimeout(handleDueDeepLinks, Math.max(0, nextDeadline - Date.now()));
     return () => clearTimeout(timeout);
-  }, [waitingDeepLinks, defaultsToNewSession, isLoadingRemote, handleDeepLink]);
+  }, [waitingDeepLinks, isLoadingRemote]);
 
   // The label of a device in the Default control and in its menu.
   const getDefaultDeviceTitle = (device: Device) =>

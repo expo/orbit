@@ -1,9 +1,4 @@
-import {
-  DowndloadDeeplinkURLType,
-  URLType,
-  canStartRemoteSession,
-  identifyAndParseDeeplinkURL,
-} from '../parseUrl';
+import { DowndloadDeeplinkURLType, URLType, identifyAndParseDeeplinkURL } from '../parseUrl';
 
 jest.mock('../../modules/Storage', () => ({
   saveSessionSecret: jest.fn(),
@@ -157,6 +152,11 @@ describe('identifyAndParseDeeplinkURL', () => {
         urlType: URLType.SNACK,
         url: snackURL,
       });
+      expect(identifyAndParseDeeplinkURL(`${snackDeeplinkURL}&deviceId=sim-1`)).toEqual({
+        urlType: URLType.SNACK,
+        url: snackURL,
+        deviceId: 'sim-1',
+      });
     });
   });
 
@@ -215,27 +215,5 @@ describe('identifyAndParseDeeplinkURL', () => {
 
       expect(() => identifyAndParseDeeplinkURL(unknownURL)).toThrow('Unsupported URL');
     });
-  });
-});
-
-describe(canStartRemoteSession, () => {
-  const expoGo = 'exp%3A%2F%2Fu.expo.dev%2Fabc';
-  it('is true for Expo Go links and builds without a device', () => {
-    expect(canStartRemoteSession(`expo-orbit:///go?url=${expoGo}`)).toBe(true);
-    expect(canStartRemoteSession(`expo-orbit:///snack?url=${expoGo}`)).toBe(true);
-    expect(
-      canStartRemoteSession('expo-orbit:///download?url=https%3A%2F%2Fexpo.dev%2Fa.tar.gz')
-    ).toBe(true);
-  });
-
-  it('is false for a link with a device, an update, an auth link and an unreadable link', () => {
-    expect(canStartRemoteSession(`expo-orbit:///go?url=${expoGo}&deviceId=sim`)).toBe(false);
-    expect(
-      canStartRemoteSession(
-        'expo-orbit:///update?url=https%3A%2F%2Fu.expo.dev%2Fx%3Fplatform%3Dios'
-      )
-    ).toBe(false);
-    expect(canStartRemoteSession('expo-orbit:///auth?session_secret=x')).toBe(false);
-    expect(canStartRemoteSession('expo-orbit:///nothing')).toBe(false);
   });
 });

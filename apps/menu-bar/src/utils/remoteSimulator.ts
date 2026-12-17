@@ -105,6 +105,9 @@ export function getRemoteSimulatorDeviceName(device: RemoteSimulator): string {
 
 const PENDING_REMOTE_SESSION_PREFIX = `${REMOTE_SIMULATOR_ID_PREFIX}pending:`;
 
+// Numbers the pending rows: two sessions can start in the same millisecond.
+let pendingRemoteSessionCount = 0;
+
 /**
  * The row that shows from the moment the user starts a session until Expo Simulators gives the
  * session an id. It has no page and cannot be stopped.
@@ -117,7 +120,7 @@ export function getPendingRemoteSession(
   const [accountName, projectSlug] = project.label.split('/');
   return {
     // More than one session of a platform can start at the same time.
-    id: `${PENDING_REMOTE_SESSION_PREFIX}${platform}:${Date.now()}`,
+    id: `${PENDING_REMOTE_SESSION_PREFIX}${platform}:${++pendingRemoteSessionCount}`,
     name: 'Started from Orbit',
     osType: platform === 'android' ? 'Android' : 'iOS',
     deviceType: 'remote',
