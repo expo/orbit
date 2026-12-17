@@ -152,6 +152,11 @@ describe('identifyAndParseDeeplinkURL', () => {
         urlType: URLType.SNACK,
         url: snackURL,
       });
+      expect(identifyAndParseDeeplinkURL(`${snackDeeplinkURL}&deviceId=sim-1`)).toEqual({
+        urlType: URLType.SNACK,
+        url: snackURL,
+        deviceId: 'sim-1',
+      });
     });
   });
 

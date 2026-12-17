@@ -1,7 +1,7 @@
 import { Config, InternalError } from 'common-types';
 import { MultipleAppsInTarballErrorDetails } from 'common-types/build/InternalError';
 import { Device, RemoteSimulator } from 'common-types/build/devices';
-import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SectionList, TouchableOpacity } from 'react-native';
 
 import AccountRow, { ACCOUNT_ROW_HEIGHT } from './AccountRow';
@@ -96,6 +96,7 @@ import {
   START_REMOTE_SIMULATOR_EVENT,
   StartRemoteSimulatorRequest,
   getNewRemoteSession,
+  getExpoGoNewSessionPlatform,
   getNewRemoteSessionDevice,
   getNewRemoteSessionId,
   getPendingRemoteSession,
@@ -171,8 +172,12 @@ const openRemoteSessionInBrowser = (session: RemoteSimulator) => {
   );
 };
 
-// The id of the task of a build that goes to a session.
+// The id of the task of a launch that goes to a session: of a build, or of an Expo Go link.
 const getRemoteTaskId = (appURI: string) => `remote:${appURI}`;
+
+// How long a link that would start a new session waits for the access to Expo Simulators and
+// the projects.
+const MAX_DEEP_LINK_WAIT_MS = 15_000;
 
 function Core(props: Props) {
   const [selectedDevicesIds, setSelectedDevicesIds] =
@@ -184,6 +189,7 @@ function Core(props: Props) {
     apps,
     pinnedApps,
     accounts,
+    loading: appsLoading,
     refetch: refetchApps,
   } = useGetPinnedApps(selectedAccountName);
   usePopoverFocusEffect(
@@ -511,14 +517,49 @@ function Core(props: Props) {
 
   // A session needs a project to run under. Orbit asks once and then reuses the answer;
   // `change` asks again. Returns undefined when the user cancels or no project can be used.
-  const chooseRemoteProject = useCallback(
-    async ({ change = false } = {}) => {
-      const projects = getRemoteSimulatorProjects({
+  const remoteProjects = useMemo(
+    () =>
+      getRemoteSimulatorProjects({
         remoteAccounts,
         accounts,
         pinnedApps,
         lastAppId: remoteProjectId,
-      });
+      }),
+    [accounts, pinnedApps, remoteAccounts, remoteProjectId]
+  );
+  // An Expo Go link starts a new session only with access to Expo Simulators and a project to
+  // run under. Without them it goes to a local device, as it did before Orbit could start one.
+  const canStartNewSession = remoteStatus === 'ready' && remoteProjects.length > 0;
+  // Until Orbit knows the access and the projects, `canStartNewSession` can still change.
+  const isLoadingRemote =
+    remoteStatus === 'loading' || (remoteStatus === 'ready' && appsLoading && !accounts);
+
+  // The platform of the new session that the default starts for an Expo Go link, or for a
+  // build, before the access and the projects count. A device id from a link never starts one:
+  // a link must not choose to use the plan.
+  const getExpoGoNewSessionTarget = useCallback(
+    () =>
+      getExpoGoNewSessionPlatform(
+        selectedDevicesIds,
+        (platform, id) =>
+          devicesPerPlatform[platform].devices.has(id) ||
+          remoteSessions.some((session) => session.id === id)
+      ),
+    [devicesPerPlatform, remoteSessions, selectedDevicesIds]
+  );
+  const getBuildNewSessionTarget = useCallback(
+    (appURI: string) => {
+      const platform = getRemoteArchivePlatform(appURI);
+      return platform && getNewRemoteSessionDevice(selectedDevicesIds[platform])
+        ? platform
+        : undefined;
+    },
+    [selectedDevicesIds]
+  );
+
+  const chooseRemoteProject = useCallback(
+    async ({ change = false } = {}) => {
+      const projects = remoteProjects;
       if (!projects.length) {
         Alert.alert(
           'No project found',
@@ -546,7 +587,7 @@ function Core(props: Props) {
         return undefined; // Cancelled.
       }
     },
-    [accounts, pinnedApps, remoteAccounts, remoteProjectId]
+    [remoteProjects, remoteProjectId]
   );
   // Starts an Expo Simulators session, optionally with a build. Every start goes through here,
   // and more than one session can start at the same time.
@@ -564,6 +605,8 @@ function Core(props: Props) {
     ) => {
       let hideStartingRow: (() => void) | undefined;
       let startedSessionId: string | undefined;
+      // The task of the launch: of the build, or of the link that opens in Expo Go.
+      const taskUrl = build?.url ?? options?.openUrl;
       try {
         const project = chosenProject ?? (await chooseRemoteProject());
         if (!project) {
@@ -579,9 +622,9 @@ function Core(props: Props) {
         const hidePendingRow = () =>
           setPendingRemoteSessions((prev) => prev.filter(({ id }) => id !== pending.id));
         hideStartingRow = hidePendingRow;
-        // The task of the build shows in the row of its session.
-        if (build) {
-          updateTask({ id: getRemoteTaskId(build.url), deviceId: pending.id });
+        // The task of the launch shows in the row of its session.
+        if (taskUrl) {
+          updateTask({ id: getRemoteTaskId(taskUrl), deviceId: pending.id });
         }
 
         await bootDeviceAsync(
@@ -592,7 +635,7 @@ function Core(props: Props) {
               ...options,
               appId: startedProject.id,
               archiveUrl: build?.url ?? options?.archiveUrl,
-              openUrl: build?.launchURL,
+              openUrl: build?.launchURL ?? options?.openUrl,
             },
           },
           (output) => {
@@ -605,8 +648,8 @@ function Core(props: Props) {
             // of a session that starts with no choice.
             session.installable = (options?.sessionType ?? 'agent-device') === 'agent-device';
             startedSessionId = session.id;
-            if (build) {
-              updateTask({ id: getRemoteTaskId(build.url), deviceId: session.id });
+            if (taskUrl) {
+              updateTask({ id: getRemoteTaskId(taskUrl), deviceId: session.id });
             }
             // Show and select the session now. The next launch then finds it as `Starting`
             // and does not start another one.
@@ -616,7 +659,7 @@ function Core(props: Props) {
             hidePendingRow();
             hideStartingRow = showStartingRemoteSimulator(session);
             openRemoteSessionInBrowser(session);
-            // When each build gets a new session, that stays the default. A session that
+            // When each launch gets a new session, that stays the default. A session that
             // cannot take a build does not replace the default device.
             if (
               session.installable &&
@@ -648,9 +691,7 @@ function Core(props: Props) {
       if (!platform) {
         return undefined;
       }
-      // Only the default that the user selected can ask for a new session. A device id from
-      // a link cannot: a link must not start a session that uses the plan.
-      if (!deviceId && getNewRemoteSessionDevice(selectedDevicesIds[platform])) {
+      if (!deviceId && getBuildNewSessionTarget(appURI)) {
         return getNewRemoteSession(platform);
       }
       const id = deviceId ?? selectedDevicesIds[platform];
@@ -658,7 +699,7 @@ function Core(props: Props) {
         (session) => session.id === id && getDeviceOS(session) === platform
       );
     },
-    [remoteSessions, selectedDevicesIds]
+    [getBuildNewSessionTarget, remoteSessions, selectedDevicesIds]
   );
 
   // The "+" of the Expo Simulators section.
@@ -873,7 +914,7 @@ function Core(props: Props) {
           (deviceType === 'device' && device.deviceType === deviceType) ||
           (deviceType !== 'device' && isVirtualDevice(device) && device.state === 'Booted')
         ) {
-          // "New session for each build" stays the default: this launch is an exception.
+          // "New session for each launch" stays the default: this launch is an exception.
           if (!selectsNewSession) {
             setSelectedDevicesIds((prev) => {
               const newValue = { ...prev, [platform]: getDeviceId(device) };
@@ -900,8 +941,38 @@ function Core(props: Props) {
     [createTask, deleteTask, devicesPerPlatform, selectedDevicesIds, remoteSessions]
   );
 
+  // The launches that are starting, by task id: one launch of a URL to one kind of device at a time.
+  const launchingBuilds = useRef(new Set<string>());
   const handleExpoGoUrl = useCallback(
     async (url: string, sdkVersion?: string | null, deviceId?: string) => {
+      // With a new session as the default, the link opens in Expo Go in a new session.
+      const remotePlatform =
+        !deviceId && canStartNewSession ? getExpoGoNewSessionTarget() : undefined;
+      if (remotePlatform) {
+        const taskId = getRemoteTaskId(url);
+        if (tasks.has(taskId) || launchingBuilds.current.has(taskId)) {
+          return;
+        }
+        launchingBuilds.current.add(taskId);
+        createTask({ id: taskId, status: MenuBarStatus.BOOTING_DEVICE, progress: 0 });
+        try {
+          const deviceIdentifier = getNewRemoteSessionDevice(selectedDevicesIds[remotePlatform]);
+          await bootRemoteSimulator(remotePlatform, undefined, undefined, {
+            ...(deviceIdentifier ? { deviceIdentifier } : {}),
+            expoGo: true,
+            ...(sdkVersion ? { sdkVersion } : {}),
+            openUrl: url,
+            sessionType: getRemoteSimulatorController(getLastRemoteSimulatorController()).id,
+          });
+        } finally {
+          launchingBuilds.current.delete(taskId);
+          setTimeout(() => {
+            deleteTask(taskId);
+          }, 2000);
+        }
+        return;
+      }
+
       let device: PlatformToDevice<'ios' | 'android'> | undefined;
       if (deviceId) {
         const requested = findDeviceById(deviceId);
@@ -949,6 +1020,11 @@ function Core(props: Props) {
     [
       ensureDeviceIsRunning,
       getAvailableDeviceForExpoGo,
+      bootRemoteSimulator,
+      canStartNewSession,
+      getExpoGoNewSessionTarget,
+      selectedDevicesIds,
+      tasks,
       findDeviceById,
       warnDeviceIdNotFound,
       persistSelectedDevice,
@@ -1091,7 +1167,6 @@ function Core(props: Props) {
     ]
   );
 
-  const launchingBuilds = useRef(new Set<string>());
   const installAppFromURI = useCallback(
     async (
       appURI: string,
@@ -1484,45 +1559,113 @@ function Core(props: Props) {
 
   useFileHandler({ onOpenFile: installAppFromURI });
 
+  const handleDeepLink = useCallback(
+    (deeplinkUrl: string) => {
+      try {
+        const deeplinkInfo = identifyAndParseDeeplinkURL(deeplinkUrl);
+        const { urlType, url } = deeplinkInfo;
+
+        switch (urlType) {
+          case URLType.AUTH:
+            handleAuthUrl(url);
+            break;
+          case URLType.GO:
+            Analytics.track(Event.LAUNCH_EXPO_GO);
+            handleExpoGoUrl(url, deeplinkInfo.sdkVersion, deeplinkInfo.deviceId);
+            break;
+          case URLType.SNACK:
+            Analytics.track(Event.LAUNCH_SNACK);
+            handleExpoGoUrl(url, undefined, deeplinkInfo.deviceId);
+            break;
+          case URLType.EXPO_UPDATE:
+            Analytics.track(Event.LAUNCH_EXPO_UPDATE);
+            handleUpdateUrl(url, deeplinkInfo.deviceId);
+            break;
+          case URLType.EXPO_BUILD:
+            Analytics.track(Event.LAUNCH_BUILD);
+            installAppFromURI(url, deeplinkInfo.launchURL, deeplinkInfo.deviceId);
+            break;
+        }
+      } catch (error) {
+        if (error instanceof Error) {
+          Alert.alert('Unsupported URL', error.message);
+        }
+      }
+    },
+    [handleExpoGoUrl, handleUpdateUrl, installAppFromURI]
+  );
+
+  // Whether the default would send this link to a new session once Orbit knows the access and
+  // the projects.
+  const targetsNewSession = useCallback(
+    (deeplinkUrl: string) => {
+      try {
+        const info = identifyAndParseDeeplinkURL(deeplinkUrl);
+        if ('deviceId' in info && info.deviceId) {
+          return false;
+        }
+        if (info.urlType === URLType.GO || info.urlType === URLType.SNACK) {
+          return !!getExpoGoNewSessionTarget();
+        }
+        return info.urlType === URLType.EXPO_BUILD && !!getBuildNewSessionTarget(info.url);
+      } catch {
+        return false;
+      }
+    },
+    [getExpoGoNewSessionTarget, getBuildNewSessionTarget]
+  );
+
+  // A link that would start a new session waits until Orbit knows the access to Expo Simulators
+  // and the projects, which happens to a link that opened Orbit. It waits at most
+  // MAX_DEEP_LINK_WAIT_MS from when it came; an Expo Go link then goes to a local device. Other
+  // links do not wait.
+  const [waitingDeepLinks, setWaitingDeepLinks] = useState<{ url: string; deadline: number }[]>([]);
+  // A failed first request leaves the access unknown for good: after one wait ends that way,
+  // links no longer wait.
+  const hasRemoteWaitTimedOut = useRef(false);
+  // The handler changes with every task and device list, which must not restart the wait.
+  const handleDeepLinkRef = useRef(handleDeepLink);
+  handleDeepLinkRef.current = handleDeepLink;
   useDeepLinking(
     useCallback(
-      ({ url: deeplinkUrl }) => {
-        if (!props.isDevWindow) {
-          try {
-            const deeplinkInfo = identifyAndParseDeeplinkURL(deeplinkUrl);
-            const { urlType, url } = deeplinkInfo;
-
-            switch (urlType) {
-              case URLType.AUTH:
-                handleAuthUrl(url);
-                break;
-              case URLType.GO:
-                Analytics.track(Event.LAUNCH_EXPO_GO);
-                handleExpoGoUrl(url, deeplinkInfo.sdkVersion, deeplinkInfo.deviceId);
-                break;
-              case URLType.SNACK:
-                Analytics.track(Event.LAUNCH_SNACK);
-                handleExpoGoUrl(url);
-                break;
-              case URLType.EXPO_UPDATE:
-                Analytics.track(Event.LAUNCH_EXPO_UPDATE);
-                handleUpdateUrl(url, deeplinkInfo.deviceId);
-                break;
-              case URLType.EXPO_BUILD:
-                Analytics.track(Event.LAUNCH_BUILD);
-                installAppFromURI(url, deeplinkInfo.launchURL, deeplinkInfo.deviceId);
-                break;
-            }
-          } catch (error) {
-            if (error instanceof Error) {
-              Alert.alert('Unsupported URL', error.message);
-            }
-          }
+      ({ url }) => {
+        if (props.isDevWindow) {
+          return;
         }
+        if (isLoadingRemote && !hasRemoteWaitTimedOut.current && targetsNewSession(url)) {
+          const deadline = Date.now() + MAX_DEEP_LINK_WAIT_MS;
+          setWaitingDeepLinks((prev) => prev.concat({ url, deadline }));
+          return;
+        }
+        handleDeepLink(url);
       },
-      [props.isDevWindow, handleExpoGoUrl, handleUpdateUrl, installAppFromURI]
+      [props.isDevWindow, isLoadingRemote, targetsNewSession, handleDeepLink]
     )
   );
+  useEffect(() => {
+    if (!waitingDeepLinks.length) {
+      return;
+    }
+    const handleDueDeepLinks = () => {
+      const now = Date.now();
+      const due = isLoadingRemote
+        ? waitingDeepLinks.filter(({ deadline }) => deadline <= now)
+        : waitingDeepLinks;
+      if (!due.length) {
+        return;
+      }
+      hasRemoteWaitTimedOut.current ||= isLoadingRemote;
+      setWaitingDeepLinks((prev) => prev.filter((link) => !due.includes(link)));
+      due.forEach(({ url }) => handleDeepLinkRef.current(url));
+    };
+    handleDueDeepLinks();
+    if (!isLoadingRemote) {
+      return;
+    }
+    const nextDeadline = Math.min(...waitingDeepLinks.map(({ deadline }) => deadline));
+    const timeout = setTimeout(handleDueDeepLinks, Math.max(0, nextDeadline - Date.now()));
+    return () => clearTimeout(timeout);
+  }, [waitingDeepLinks, isLoadingRemote]);
 
   // The label of a device in the Default control and in its menu.
   const getDefaultDeviceTitle = (device: Device) =>
@@ -1657,10 +1800,10 @@ function Core(props: Props) {
       choices.push(
         { separator: true },
         { title: 'Remote devices', header: true },
-        // A new session on this device model for each build.
+        // A new session on this device model for each build and Expo Go link.
         ...SUGGESTED_REMOTE_DEVICES[key as 'ios' | 'android'].map(({ id, label }) => ({
           title: label,
-          detail: 'new session for each build',
+          detail: 'new session for builds and Expo Go',
           id: getNewRemoteSessionId(id),
         })),
         ...remoteSessions

@@ -9,6 +9,8 @@ import {
 import {
   formatElapsedTime,
   formatRelativeTime,
+  getExpoGoNewSessionPlatform,
+  getNewRemoteSessionId,
   getRemoteSessionsBadge,
   getRemoteSimulatorProjects,
   parseLaunchArgs,
@@ -249,5 +251,42 @@ describe(formatElapsedTime, () => {
 
   it('does not go below zero when the clocks differ', () => {
     expect(formatElapsedTime(since(-3), now)).toBe('<1 min');
+  });
+});
+
+describe(getExpoGoNewSessionPlatform, () => {
+  // A local simulator, a local emulator and a running session.
+  const listed = new Set(['ios-sim', 'pixel', 'eas:s1']);
+  const isListedDevice = (_platform: 'ios' | 'android', id: string) => listed.has(id);
+  const newSession = getNewRemoteSessionId('iPhone 18 Pro');
+  const newAndroidSession = getNewRemoteSessionId('pixel_9');
+
+  it('starts a new session when that is the default, iOS first', () => {
+    expect(getExpoGoNewSessionPlatform({ ios: newSession }, isListedDevice)).toBe('ios');
+    expect(getExpoGoNewSessionPlatform({ ios: newSession, android: 'pixel' }, isListedDevice)).toBe(
+      'ios'
+    );
+    expect(getExpoGoNewSessionPlatform({ android: newAndroidSession }, isListedDevice)).toBe(
+      'android'
+    );
+  });
+
+  it('keeps a selected iOS device or session ahead of a new Android session', () => {
+    for (const ios of ['ios-sim', 'eas:s1']) {
+      expect(
+        getExpoGoNewSessionPlatform({ ios, android: newAndroidSession }, isListedDevice)
+      ).toBeUndefined();
+    }
+  });
+
+  it('skips an iOS default that is not listed, as the local path does', () => {
+    expect(
+      getExpoGoNewSessionPlatform({ ios: 'gone', android: newAndroidSession }, isListedDevice)
+    ).toBe('android');
+  });
+
+  it('goes to a local device when no default is a new session', () => {
+    expect(getExpoGoNewSessionPlatform({}, isListedDevice)).toBeUndefined();
+    expect(getExpoGoNewSessionPlatform({ ios: 'eas:s1' }, isListedDevice)).toBeUndefined();
   });
 });

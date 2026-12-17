@@ -101,6 +101,7 @@ export function identifyAndParseDeeplinkURL(deeplinkURLString: string): Deeplink
     return {
       urlType: URLType.SNACK,
       url: getUrlFromSearchParams(deeplinkURL.searchParams),
+      deviceId: deeplinkURL.searchParams.get('deviceId') ?? undefined,
     };
   }
 

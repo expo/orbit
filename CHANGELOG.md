@@ -6,6 +6,8 @@
 
 ### 🎉 New features
 
+- Open Expo Go and Snack links, such as "Open in Orbit" on `imessage.expo.app`, in a new Expo Simulators session when that is the default device, instead of on a local simulator. Like builds, these sessions use your Expo plan. ([#432](https://github.com/expo/orbit/pull/432) by [@brentvatne](https://github.com/brentvatne))
+
 ### 🐛 Bug fixes
 
 ### 💡 Others

@@ -6,6 +6,7 @@ import {
   RemoteSimulatorOption,
   RemoteSimulatorOptions,
 } from 'common-types/build/devices';
+import { parseRuntimeUrl } from 'snack-content';
 
 import { assertTrustedSource } from './TrustedSources';
 import { graphqlSdk } from '../api/GraphqlClient';
@@ -283,6 +284,10 @@ export async function bootRemoteSimulatorAsync({
   if (archiveUrl) {
     assertTrustedSource(archiveUrl);
   }
+  // Expo Go runs the code at this URL, so it gets the check of `launch-expo-go`.
+  if (expoGo && openUrl) {
+    assertTrustedSource(openUrl);
+  }
   // With no value, the session can run for the maximum duration of the account's plan.
   const maxRunTimeMinutes = maxRunTime === undefined ? undefined : Number(maxRunTime);
   if (
@@ -302,6 +307,10 @@ export async function bootRemoteSimulatorAsync({
   const launchArgsList = parseStringList(launchArgs, '--launch-args');
   const tagsList = parseStringList(tags, '--tags');
   const hasBuild = !!(archiveUrl || buildId || expoGo);
+  // With no SDK version, Expo Go gets the one in the URL (`runtime-version=exposdk:…`), as on a
+  // local device. The API's default is the current Expo Go, which cannot open an older project.
+  const expoGoSdkVersion =
+    sdkVersion ?? (expoGo && openUrl ? parseRuntimeUrl(openUrl)?.sdkVersion : undefined);
 
   // Never retried: a second create is a second paid session.
   const created = await eas('Could not start the Expo Simulators session', () =>
@@ -317,7 +326,9 @@ export async function bootRemoteSimulatorAsync({
           : {}),
         ...(archiveUrl ? { applicationArchiveUrl: archiveUrl } : {}),
         ...(buildId ? { buildId } : {}),
-        ...(expoGo ? { expoGo: true, ...(sdkVersion ? { sdkVersion } : {}) } : {}),
+        ...(expoGo
+          ? { expoGo: true, ...(expoGoSdkVersion ? { sdkVersion: expoGoSdkVersion } : {}) }
+          : {}),
         ...(hasBuild && openUrl ? { openUrl } : {}),
         ...(hasBuild && launchArgsList.length ? { launchArgs: launchArgsList } : {}),
         ...(tagsList.length ? { tags: tagsList } : {}),
