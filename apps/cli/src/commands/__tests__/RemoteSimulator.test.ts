@@ -246,25 +246,7 @@ describe(bootRemoteSimulatorAsync, () => {
     expect(sdk.createDeviceRunSession).not.toHaveBeenCalled();
   });
 
-  it('opens a trusted link in Expo Go when the session starts', async () => {
-    sdk.getDeviceRunSessionStatus.mockResolvedValue(status('IN_PROGRESS') as any);
-
-    await bootRemoteSimulatorAsync({
-      platform: 'ios',
-      appId: 'app',
-      expoGo: true,
-      sdkVersion: '57.0.0',
-      openUrl: 'exp://u.expo.dev/abc?runtime-version=exposdk:57.0.0',
-    });
-
-    expect(sdk.createDeviceRunSession.mock.calls[0][0].deviceRunSessionInput).toMatchObject({
-      expoGo: true,
-      sdkVersion: '57.0.0',
-      openUrl: 'exp://u.expo.dev/abc?runtime-version=exposdk:57.0.0',
-    });
-  });
-
-  it('gives Expo Go the SDK version of the link when none is passed', async () => {
+  it('gives Expo Go the SDK version of the link unless one is passed', async () => {
     sdk.getDeviceRunSessionStatus.mockResolvedValue(status('IN_PROGRESS') as any);
     const openUrl =
       'exp://u.expo.dev/2dce2748-c51f-4865-bae0-392af794d60a?runtime-version=exposdk%3A55.0.0&channel-name=production&snack-channel=Hhhqw6NhFw';
@@ -276,6 +258,17 @@ describe(bootRemoteSimulatorAsync, () => {
       sdkVersion: '55.0.0',
       openUrl,
     });
+
+    await bootRemoteSimulatorAsync({
+      platform: 'ios',
+      appId: 'app',
+      expoGo: true,
+      sdkVersion: '57.0.0',
+      openUrl,
+    });
+    expect(sdk.createDeviceRunSession.mock.calls[1][0].deviceRunSessionInput.sdkVersion).toBe(
+      '57.0.0'
+    );
   });
 
   it('creates no session for a build or Expo Go URL that is not trusted, or without a project', async () => {

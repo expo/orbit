@@ -6,8 +6,8 @@ import {
   RemoteSimulatorOption,
   RemoteSimulatorOptions,
 } from 'common-types/build/devices';
+import { parseRuntimeUrl } from 'snack-content';
 
-import { getSDKVersionForSnackUrl } from './ExpoGoSdkVersion';
 import { assertTrustedSource } from './TrustedSources';
 import { graphqlSdk } from '../api/GraphqlClient';
 import {
@@ -284,7 +284,7 @@ export async function bootRemoteSimulatorAsync({
   if (archiveUrl) {
     assertTrustedSource(archiveUrl);
   }
-  // In Expo Go, the URL is the app itself: the same check as `launch-expo-go`.
+  // Expo Go runs the code at this URL, so it gets the check of `launch-expo-go`.
   if (expoGo && openUrl) {
     assertTrustedSource(openUrl);
   }
@@ -307,10 +307,10 @@ export async function bootRemoteSimulatorAsync({
   const launchArgsList = parseStringList(launchArgs, '--launch-args');
   const tagsList = parseStringList(tags, '--tags');
   const hasBuild = !!(archiveUrl || buildId || expoGo);
-  // With no SDK version, Expo Go gets the one of the URL, as `launch-expo-go` does. The API's
-  // default is the current Expo Go, which cannot open a project on an older SDK.
+  // With no SDK version, Expo Go gets the one in the URL (`runtime-version=exposdk:…`), as on a
+  // local device. The API's default is the current Expo Go, which cannot open an older project.
   const expoGoSdkVersion =
-    sdkVersion ?? (expoGo && openUrl ? await getSDKVersionForSnackUrl(openUrl) : undefined);
+    sdkVersion ?? (expoGo && openUrl ? parseRuntimeUrl(openUrl)?.sdkVersion : undefined);
 
   // Never retried: a second create is a second paid session.
   const created = await eas('Could not start the Expo Simulators session', () =>
