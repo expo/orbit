@@ -264,6 +264,20 @@ describe(bootRemoteSimulatorAsync, () => {
     });
   });
 
+  it('gives Expo Go the SDK version of the link when none is passed', async () => {
+    sdk.getDeviceRunSessionStatus.mockResolvedValue(status('IN_PROGRESS') as any);
+    const openUrl =
+      'exp://u.expo.dev/2dce2748-c51f-4865-bae0-392af794d60a?runtime-version=exposdk%3A55.0.0&channel-name=production&snack-channel=Hhhqw6NhFw';
+
+    await bootRemoteSimulatorAsync({ platform: 'ios', appId: 'app', expoGo: true, openUrl });
+
+    expect(sdk.createDeviceRunSession.mock.calls[0][0].deviceRunSessionInput).toMatchObject({
+      expoGo: true,
+      sdkVersion: '55.0.0',
+      openUrl,
+    });
+  });
+
   it('creates no session for a build or Expo Go URL that is not trusted, or without a project', async () => {
     await expect(
       bootRemoteSimulatorAsync({
