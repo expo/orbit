@@ -146,12 +146,19 @@ export async function getConnectedDevicesUsingCustomToolingAsync(): Promise<
   }
 }
 
-/** Whether usbmux lists the device: it is on a cable, or it syncs with this computer over Wi-Fi. */
-export async function isConnectedOverUsbmuxAsync(udid: string): Promise<boolean> {
+/**
+ * Whether usbmux lists the device on a cable. A device it reaches only through Wi-Fi sync
+ * (`ConnectionType: 'Network'`) does not count: AFC uploads over that link can take minutes
+ * per file, where the RemotePairing tunnel of a Wi-Fi paired iPhone installs in about 2 minutes.
+ */
+export async function isConnectedOverUsbAsync(udid: string): Promise<boolean> {
   try {
     const client = new UsbmuxdClient(await connectUsbmuxdSocketAsync());
     try {
-      return (await client.getDevices()).some((device) => device.Properties.SerialNumber === udid);
+      return (await client.getDevices()).some(
+        (device) =>
+          device.Properties.SerialNumber === udid && device.Properties.ConnectionType === 'USB'
+      );
     } finally {
       client.socket.end();
     }

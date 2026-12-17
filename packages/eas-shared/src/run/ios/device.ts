@@ -6,7 +6,7 @@ import {
   openURLAsync as openURLWithDevicectlAsync,
   ensureExpoClientInstalledAsync as ensureExpoClientInstalledOverUsbmuxAsync,
   checkIfAppIsInstalled,
-  isConnectedOverUsbmuxAsync,
+  isConnectedOverUsbAsync,
   listFreeProfileAppsAsync,
   uninstallAppAsync as uninstallAppOverUsbmuxAsync,
 } from './appleDevice/AppleDevice';
@@ -47,11 +47,11 @@ async function launchAppAsync(options: { udid: string; bundleId: string; url?: s
 }
 
 /**
- * Whether to reach the iPhone through its Wi-Fi pairing. A phone that usbmux lists uses the
- * paths it used before Wi-Fi pairing: a Wi-Fi attempt to a phone on another network is slow.
+ * Whether to reach the iPhone through its Wi-Fi pairing. A phone on a cable uses the paths it
+ * used before Wi-Fi pairing: a Wi-Fi attempt to a phone on another network is slow.
  */
 async function shouldUseWifiAsync(udid: string) {
-  return WirelessAppleDevice.hasWirelessPairing(udid) && !(await isConnectedOverUsbmuxAsync(udid));
+  return WirelessAppleDevice.hasWirelessPairing(udid) && !(await isConnectedOverUsbAsync(udid));
 }
 
 /**
@@ -88,7 +88,7 @@ async function uninstallAppAsync(options: { udid: string; bundleId: string }) {
 async function launchOverWifiAsync(options: { udid: string; bundleId: string; url?: string }) {
   if (!WirelessAppleDevice.hasWirelessPairing(options.udid)) return false;
   const hasDevicectl = process.platform === 'darwin' && hasDevicectlEverBeenInstalled();
-  if (hasDevicectl && (await isConnectedOverUsbmuxAsync(options.udid))) return false;
+  if (hasDevicectl && (await isConnectedOverUsbAsync(options.udid))) return false;
   try {
     await WirelessAppleDevice.launchAppAsync(options);
     return true;

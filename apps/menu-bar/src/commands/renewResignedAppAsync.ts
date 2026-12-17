@@ -169,6 +169,8 @@ export async function renewResignedAppAsync(
         }).catch(() => {});
       }
     }
+    // The resign CLI's last stage is `done` ("Finishing up…"); the install is a second CLI call.
+    opts.onProgress?.('installing');
     await installAndLaunchAppAsync({
       appPath: result.resignedIpaPath,
       deviceId: record.deviceUdid,
