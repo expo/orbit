@@ -3,9 +3,13 @@ import { InternalError } from 'common-types';
 import { getErrorAlertTitle } from '../errorAlertTitle';
 
 describe('getErrorAlertTitle', () => {
-  it('gives a known InternalError its own title', () => {
-    const error = new InternalError('SIMULATOR_RUNTIME_NOT_AVAILABLE', 'The iOS 27.0 runtime…');
-    expect(getErrorAlertTitle(error)).toBe('Simulator runtime not available');
+  it.each([
+    ['SIMULATOR_RUNTIME_NOT_AVAILABLE', 'Simulator runtime not available'],
+    ['XCODE_NOT_INSTALLED', 'Xcode not installed'],
+    ['EXPO_GO_NOT_INSTALLED_ON_DEVICE', 'Expo Go not installed'],
+    ['UNAUTHORIZED_ACCOUNT', 'No access to this project'],
+  ] as const)('gives %s its own title', (code, title) => {
+    expect(getErrorAlertTitle(new InternalError(code, ''))).toBe(title);
   });
 
   it('uses the fallback for other errors', () => {
