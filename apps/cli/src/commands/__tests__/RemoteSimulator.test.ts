@@ -246,12 +246,38 @@ describe(bootRemoteSimulatorAsync, () => {
     expect(sdk.createDeviceRunSession).not.toHaveBeenCalled();
   });
 
-  it('creates no session for a build URL that is not trusted, or without a project', async () => {
+  it('opens a trusted link in Expo Go when the session starts', async () => {
+    sdk.getDeviceRunSessionStatus.mockResolvedValue(status('IN_PROGRESS') as any);
+
+    await bootRemoteSimulatorAsync({
+      platform: 'ios',
+      appId: 'app',
+      expoGo: true,
+      sdkVersion: '57.0.0',
+      openUrl: 'exp://u.expo.dev/abc?runtime-version=exposdk:57.0.0',
+    });
+
+    expect(sdk.createDeviceRunSession.mock.calls[0][0].deviceRunSessionInput).toMatchObject({
+      expoGo: true,
+      sdkVersion: '57.0.0',
+      openUrl: 'exp://u.expo.dev/abc?runtime-version=exposdk:57.0.0',
+    });
+  });
+
+  it('creates no session for a build or Expo Go URL that is not trusted, or without a project', async () => {
     await expect(
       bootRemoteSimulatorAsync({
         platform: 'ios',
         appId: 'app',
         archiveUrl: 'https://evil.example/a.tar.gz',
+      })
+    ).rejects.toMatchObject({ code: 'UNTRUSTED_SOURCE' });
+    await expect(
+      bootRemoteSimulatorAsync({
+        platform: 'ios',
+        appId: 'app',
+        expoGo: true,
+        openUrl: 'exp://evil.example/app',
       })
     ).rejects.toMatchObject({ code: 'UNTRUSTED_SOURCE' });
     await expect(bootRemoteSimulatorAsync({ platform: 'ios' })).rejects.toMatchObject({

@@ -180,6 +180,26 @@ export function getNewRemoteSessionDevice(deviceId: string | undefined): string 
     : undefined;
 }
 
+/**
+ * The platform of the new session that an Expo Go link starts, or undefined when the link goes to
+ * a local device. As on the local path, the iOS default comes first.
+ */
+export function getExpoGoNewSessionPlatform(
+  selectedDevicesIds: { ios?: string; android?: string },
+  isLocalDevice: (platform: 'ios' | 'android', id: string) => boolean
+): 'ios' | 'android' | undefined {
+  for (const platform of ['ios', 'android'] as const) {
+    const id = selectedDevicesIds[platform];
+    if (getNewRemoteSessionDevice(id)) {
+      return platform;
+    }
+    if (id && isLocalDevice(platform, id)) {
+      return undefined;
+    }
+  }
+  return undefined;
+}
+
 /** The device a build goes to when the default is a new session: a session that is not started. */
 export function getNewRemoteSession(platform: 'ios' | 'android'): RemoteSimulator {
   return {

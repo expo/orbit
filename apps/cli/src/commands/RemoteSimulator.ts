@@ -283,6 +283,10 @@ export async function bootRemoteSimulatorAsync({
   if (archiveUrl) {
     assertTrustedSource(archiveUrl);
   }
+  // In Expo Go, the URL is the app itself: the same check as `launch-expo-go`.
+  if (expoGo && openUrl) {
+    assertTrustedSource(openUrl);
+  }
   // With no value, the session can run for the maximum duration of the account's plan.
   const maxRunTimeMinutes = maxRunTime === undefined ? undefined : Number(maxRunTime);
   if (

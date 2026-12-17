@@ -96,6 +96,7 @@ import {
   START_REMOTE_SIMULATOR_EVENT,
   StartRemoteSimulatorRequest,
   getNewRemoteSession,
+  getExpoGoNewSessionPlatform,
   getNewRemoteSessionDevice,
   getNewRemoteSessionId,
   getPendingRemoteSession,
@@ -173,6 +174,12 @@ const openRemoteSessionInBrowser = (session: RemoteSimulator) => {
 
 // The id of the task of a build that goes to a session.
 const getRemoteTaskId = (appURI: string) => `remote:${appURI}`;
+
+// What a new session starts with: a build, or a link that opens in Expo Go. The URL also names
+// the task that shows the start.
+type RemoteLaunch =
+  | { url: string; launchURL?: string }
+  | { url: string; expoGo: true; sdkVersion?: string };
 
 function Core(props: Props) {
   const [selectedDevicesIds, setSelectedDevicesIds] =
@@ -558,7 +565,7 @@ function Core(props: Props) {
   const bootRemoteSimulator = useCallback(
     async (
       platform: 'ios' | 'android',
-      build?: { url: string; launchURL?: string },
+      launch?: RemoteLaunch,
       chosenProject?: { id: string; label: string },
       options?: RemoteSimulatorStartOptions
     ) => {
@@ -579,9 +586,9 @@ function Core(props: Props) {
         const hidePendingRow = () =>
           setPendingRemoteSessions((prev) => prev.filter(({ id }) => id !== pending.id));
         hideStartingRow = hidePendingRow;
-        // The task of the build shows in the row of its session.
-        if (build) {
-          updateTask({ id: getRemoteTaskId(build.url), deviceId: pending.id });
+        // The task of the launch shows in the row of its session.
+        if (launch) {
+          updateTask({ id: getRemoteTaskId(launch.url), deviceId: pending.id });
         }
 
         await bootDeviceAsync(
@@ -591,8 +598,9 @@ function Core(props: Props) {
             remote: {
               ...options,
               appId: startedProject.id,
-              archiveUrl: build?.url ?? options?.archiveUrl,
-              openUrl: build?.launchURL,
+              ...(launch && 'expoGo' in launch
+                ? { expoGo: true, sdkVersion: launch.sdkVersion, openUrl: launch.url }
+                : { archiveUrl: launch?.url ?? options?.archiveUrl, openUrl: launch?.launchURL }),
             },
           },
           (output) => {
@@ -605,8 +613,8 @@ function Core(props: Props) {
             // of a session that starts with no choice.
             session.installable = (options?.sessionType ?? 'agent-device') === 'agent-device';
             startedSessionId = session.id;
-            if (build) {
-              updateTask({ id: getRemoteTaskId(build.url), deviceId: session.id });
+            if (launch) {
+              updateTask({ id: getRemoteTaskId(launch.url), deviceId: session.id });
             }
             // Show and select the session now. The next launch then finds it as `Starting`
             // and does not start another one.
@@ -900,8 +908,44 @@ function Core(props: Props) {
     [createTask, deleteTask, devicesPerPlatform, selectedDevicesIds, remoteSessions]
   );
 
+  // The launches to a session that are starting, by task id.
+  const launchingBuilds = useRef(new Set<string>());
   const handleExpoGoUrl = useCallback(
     async (url: string, sdkVersion?: string | null, deviceId?: string) => {
+      // With a new session as the default, the link opens in Expo Go in a new session. As for a
+      // build, only that default starts a session: a device id from the link does not.
+      const remotePlatform = deviceId
+        ? undefined
+        : getExpoGoNewSessionPlatform(selectedDevicesIds, (platform, id) =>
+            devicesPerPlatform[platform].devices.has(id)
+          );
+      if (remotePlatform) {
+        const taskId = getRemoteTaskId(url);
+        if (tasks.has(taskId) || launchingBuilds.current.has(taskId)) {
+          return;
+        }
+        launchingBuilds.current.add(taskId);
+        createTask({ id: taskId, status: MenuBarStatus.BOOTING_DEVICE, progress: 0 });
+        try {
+          const deviceIdentifier = getNewRemoteSessionDevice(selectedDevicesIds[remotePlatform]);
+          await bootRemoteSimulator(
+            remotePlatform,
+            { url, expoGo: true, ...(sdkVersion ? { sdkVersion } : {}) },
+            undefined,
+            {
+              ...(deviceIdentifier ? { deviceIdentifier } : {}),
+              sessionType: getRemoteSimulatorController(getLastRemoteSimulatorController()).id,
+            }
+          );
+        } finally {
+          launchingBuilds.current.delete(taskId);
+          setTimeout(() => {
+            deleteTask(taskId);
+          }, 2000);
+        }
+        return;
+      }
+
       let device: PlatformToDevice<'ios' | 'android'> | undefined;
       if (deviceId) {
         const requested = findDeviceById(deviceId);
@@ -949,6 +993,10 @@ function Core(props: Props) {
     [
       ensureDeviceIsRunning,
       getAvailableDeviceForExpoGo,
+      bootRemoteSimulator,
+      devicesPerPlatform,
+      selectedDevicesIds,
+      tasks,
       findDeviceById,
       warnDeviceIdNotFound,
       persistSelectedDevice,
@@ -1091,7 +1139,6 @@ function Core(props: Props) {
     ]
   );
 
-  const launchingBuilds = useRef(new Set<string>());
   const installAppFromURI = useCallback(
     async (
       appURI: string,
