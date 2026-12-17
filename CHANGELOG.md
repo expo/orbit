@@ -6,13 +6,19 @@
 
 ### 🎉 New features
 
+### 🐛 Bug fixes
+
+### 💡 Others
+
+## 2.10.3 — 2026-12-17
+
+### 🎉 New features
+
 - Open Expo Go and Snack links, such as "Open in Orbit" on `imessage.expo.app`, in a new Expo Simulators session when that is the default device, instead of on a local simulator. Like builds, these sessions use your Expo plan. ([#432](https://github.com/expo/orbit/pull/432) by [@brentvatne](https://github.com/brentvatne))
 
 ### 🐛 Bug fixes
 
 - Show a user-friendly alert when booting an iOS simulator fails (including when its simulator runtime is unavailable) when launching from the popover or opening an Expo Go link. ([#431](https://github.com/expo/orbit/pull/431) by [@brentvatne](https://github.com/brentvatne))
-
-### 💡 Others
 
 ## 2.10.2 — 2026-12-16
 
