@@ -81,6 +81,7 @@ import {
   isRemoteDevice,
   isVirtualDevice,
 } from '../utils/device';
+import { getErrorAlertTitle } from '../utils/errorAlertTitle';
 import { RESIGN_ENABLED } from '../utils/featureFlags';
 import { MenuBarStatus, Task, describeResignStep, resignStepProgress } from '../utils/helpers';
 import {
@@ -1008,7 +1009,7 @@ function Core(props: Props) {
         });
       } catch (error) {
         if (error instanceof Error) {
-          Alert.alert('Something went wrong', error.message);
+          Alert.alert(getErrorAlertTitle(error), error.message);
         }
         console.log(`error: ${JSON.stringify(error)}`);
       } finally {
@@ -1145,7 +1146,7 @@ function Core(props: Props) {
               ]
             );
           } else {
-            Alert.alert('Something went wrong', error.message);
+            Alert.alert(getErrorAlertTitle(error), error.message);
           }
         }
         console.log(`error: ${JSON.stringify(error)}`);
@@ -1532,7 +1533,10 @@ function Core(props: Props) {
             console.log('Something went wrong while installing the app.', error.message);
             console.log(`Stack: ${error.stack}`);
           }
-          Alert.alert('Something went wrong while installing the app.', error.message);
+          Alert.alert(
+            getErrorAlertTitle(error, 'Something went wrong while installing the app.'),
+            error.message
+          );
         }
       } finally {
         launchingBuilds.current.delete(appURI);
