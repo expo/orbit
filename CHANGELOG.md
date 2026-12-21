@@ -8,6 +8,8 @@
 
 ### 🐛 Bug fixes
 
+- Fix renewing an app for an iPhone reached only over a slow Wi-Fi connection: the row now shows "Installing on your device…" instead of "Finishing up…", and the install stops after 10 minutes with a message to connect the device with a cable, instead of waiting for hours. An iPhone paired over Wi-Fi with Orbit and not on a cable now installs through its Wi-Fi pairing first, which took about 2 minutes where the Wi-Fi sync path had not finished after 4. (by [@gabrieldonadel](https://github.com/gabrieldonadel))
+
 ### 💡 Others
 
 - Speed up opening the popover on Windows and Linux by tree-shaking its web bundle, from 16 MB to 2.1 MB. ([#434](https://github.com/expo/orbit/pull/434) by [@gabrieldonadel](https://github.com/gabrieldonadel))

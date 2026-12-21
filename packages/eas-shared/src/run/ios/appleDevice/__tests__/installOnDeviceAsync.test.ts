@@ -6,6 +6,7 @@ import { installOnDeviceAsync } from '../installOnDeviceAsync';
 
 jest.mock('../AppleDevice', () => ({
   runOnDevice: jest.fn(),
+  isConnectedOverUsbAsync: jest.fn(),
   lookupAppNamesAsync: jest.fn().mockResolvedValue({}),
 }));
 jest.mock('../../devicectl', () => ({
@@ -19,6 +20,7 @@ jest.mock('../../remotePairing/WirelessAppleDevice', () => ({
 }));
 
 const runOnDevice = AppleDevice.runOnDevice as jest.Mock;
+const isConnectedOverUsb = AppleDevice.isConnectedOverUsbAsync as jest.Mock;
 const hasDevicectl = devicectl.hasDevicectlEverBeenInstalled as jest.Mock;
 const devicectlInstall = devicectl.installAndLaunchAppAsync as jest.Mock;
 const hasWirelessPairing = WirelessAppleDevice.hasWirelessPairing as jest.Mock;
@@ -41,6 +43,7 @@ beforeEach(() => {
   setPlatform('darwin');
   hasDevicectl.mockReturnValue(true);
   hasWirelessPairing.mockReturnValue(false);
+  isConnectedOverUsb.mockResolvedValue(false);
   devicectlInstall.mockResolvedValue(undefined);
 });
 
@@ -103,5 +106,38 @@ describe('installOnDeviceAsync devicectl fallback', () => {
       code: 'APPLE_DEVICE_LOCKED',
     });
     expect(devicectlInstall).not.toHaveBeenCalled();
+  });
+});
+
+describe('installOnDeviceAsync with a Wi-Fi pairing', () => {
+  beforeEach(() => {
+    hasWirelessPairing.mockReturnValue(true);
+    wirelessInstall.mockResolvedValue(undefined);
+    runOnDevice.mockResolvedValue(undefined);
+  });
+
+  it('installs through the tunnel first when the phone is not on a cable', async () => {
+    // usbmux may still list it through Wi-Fi sync, where AFC uploads stall for minutes.
+    await installOnDeviceAsync(props);
+    expect(wirelessInstall).toHaveBeenCalledTimes(1);
+    expect(runOnDevice).not.toHaveBeenCalled();
+  });
+
+  it('uses usbmux when the phone is on a cable', async () => {
+    isConnectedOverUsb.mockResolvedValue(true);
+    await installOnDeviceAsync(props);
+    expect(runOnDevice).toHaveBeenCalledTimes(1);
+    expect(wirelessInstall).not.toHaveBeenCalled();
+  });
+
+  it('falls back to usbmux, once, when the tunnel cannot reach the phone', async () => {
+    wirelessInstall.mockRejectedValue(
+      Object.assign(new Error('connect ETIMEDOUT'), { code: 'ETIMEDOUT' })
+    );
+    runOnDevice.mockRejectedValue(new CommandError('APPLE_DEVICE_USBMUXD', 'No device found'));
+    await installOnDeviceAsync(props);
+    expect(wirelessInstall).toHaveBeenCalledTimes(1);
+    expect(runOnDevice).toHaveBeenCalledTimes(1);
+    expect(devicectlInstall).toHaveBeenCalledTimes(1);
   });
 });

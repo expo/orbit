@@ -40,13 +40,34 @@ export function getAppDeltaDirectory(bundleId: string): string {
  * Wraps the apple device method for installing and running an app,
  * adds indicator and retry loop for when the device is locked.
  */
-export async function installOnDeviceAsync(props: {
+type InstallOnDeviceProps = {
   bundle: string;
   bundleIdentifier: string;
   appDeltaDirectory: string;
   udid: string;
-}): Promise<void> {
+};
+
+export async function installOnDeviceAsync(props: InstallOnDeviceProps): Promise<void> {
   const { bundle, bundleIdentifier, appDeltaDirectory, udid } = props;
+
+  // A Wi-Fi paired iPhone that is not on a cable goes through its RemotePairing tunnel first:
+  // usbmux can still list it through Wi-Fi sync, but AFC uploads over that link can stall for
+  // minutes per file. Only an answer from the phone itself ends the install here.
+  let wifiTried = false;
+  if (
+    WirelessAppleDevice.hasWirelessPairing(udid) &&
+    !(await AppleDevice.isConnectedOverUsbAsync(udid))
+  ) {
+    wifiTried = true;
+    try {
+      return await installOverWifiAsync(props);
+    } catch (wifiError: any) {
+      if (isWifiRefusal(wifiError)) {
+        return await rethrowInstallErrorAsync(wifiError, props, true);
+      }
+      debug('Install over Wi-Fi failed, trying usbmux: %O', wifiError);
+    }
+  }
 
   try {
     // TODO: Connect for logs
@@ -67,27 +88,16 @@ export async function installOnDeviceAsync(props: {
     let error = usbmuxError;
     let overWifi = false;
     if (
+      !wifiTried &&
       (usbmuxError.code === 'APPLE_DEVICE_USBMUXD' ||
         usbmuxError.code === 'APPLE_DEVICE_USBMUXD_NOT_RUNNING') &&
       WirelessAppleDevice.hasWirelessPairing(udid)
     ) {
       try {
-        return await WirelessAppleDevice.installAndLaunchAppAsync({
-          udid,
-          appPath: bundle,
-          bundleId: bundleIdentifier,
-          deltaPath: appDeltaDirectory,
-          onProgress({ status, progress }) {
-            console.log(`status: ${status} ${progress}%`);
-          },
-        });
+        return await installOverWifiAsync(props);
       } catch (wifiError: any) {
         error = wifiError;
-        // The phone answered over Wi-Fi and refused the install: devicectl would not do better.
-        overWifi =
-          typeof wifiError?.code === 'string' &&
-          wifiError.code.startsWith('APPLE_') &&
-          wifiError.code !== 'APPLE_DEVICE_NOT_PAIRED';
+        overWifi = isWifiRefusal(wifiError);
       }
     }
     if (!overWifi && shouldFallBackToDevicectl(usbmuxError)) {
@@ -100,38 +110,73 @@ export async function installOnDeviceAsync(props: {
       }
     }
 
-    if (error.code === 'APPLE_DEVICE_LOCKED') {
-      // Get the app name from the binary path.
-      const appName = path.basename(bundle).split('.')[0] ?? 'app';
-      throw new InternalError(
-        'APPLE_DEVICE_LOCKED',
-        `Unable to launch ${appName} because the device is locked. Please launch the app manually.`
-      );
-    } else if (error.code === 'APPLE_APP_VERIFICATION_FAILED') {
-      // Get the app name from the binary path.
-      const appName = path.basename(bundle).split('.')[0] ?? 'app';
-      throw new InternalError(
-        'APPLE_APP_VERIFICATION_FAILED',
-        `Failed to verify code signature of ${appName}`
-      );
-    } else if (error.code === 'APPLE_FREE_APP_LIMIT_REACHED') {
-      // Re-wrap as InternalError so the code survives the CLI boundary, and
-      // hand the host the apps iOS listed as holding the three slots — with
-      // their display names, so the host can offer "Remove <name>" for apps it
-      // did not install itself. Best effort: a failed lookup leaves names out.
-      const bundleIds = freeAppLimitBundleIds(error.message);
-      const lookupAppNamesAsync = overWifi
-        ? WirelessAppleDevice.lookupAppNamesAsync
-        : AppleDevice.lookupAppNamesAsync;
-      const names = await lookupAppNamesAsync(udid, bundleIds).catch(
-        (): Record<string, string> => ({})
-      );
-      throw new InternalError('APPLE_FREE_APP_LIMIT_REACHED', FREE_APP_LIMIT_MESSAGE, {
-        bundleIds,
-        apps: bundleIds.map((bundleId) => ({ bundleId, name: names[bundleId] })),
-      });
-    }
-
-    throw error;
+    return await rethrowInstallErrorAsync(error, props, overWifi);
   }
+}
+
+function installOverWifiAsync({
+  bundle,
+  bundleIdentifier,
+  appDeltaDirectory,
+  udid,
+}: InstallOnDeviceProps): Promise<void> {
+  return WirelessAppleDevice.installAndLaunchAppAsync({
+    udid,
+    appPath: bundle,
+    bundleId: bundleIdentifier,
+    deltaPath: appDeltaDirectory,
+    onProgress({ status, progress }) {
+      console.log(`status: ${status} ${progress}%`);
+    },
+  });
+}
+
+/** The phone answered over Wi-Fi and refused the install: usbmux or devicectl would not do better. */
+function isWifiRefusal(error: any): boolean {
+  return (
+    typeof error?.code === 'string' &&
+    error.code.startsWith('APPLE_') &&
+    error.code !== 'APPLE_DEVICE_NOT_PAIRED'
+  );
+}
+
+/** Turn an install error into the one the host shows; always throws. */
+async function rethrowInstallErrorAsync(
+  error: any,
+  { bundle, udid }: InstallOnDeviceProps,
+  overWifi: boolean
+): Promise<never> {
+  if (error.code === 'APPLE_DEVICE_LOCKED') {
+    // Get the app name from the binary path.
+    const appName = path.basename(bundle).split('.')[0] ?? 'app';
+    throw new InternalError(
+      'APPLE_DEVICE_LOCKED',
+      `Unable to launch ${appName} because the device is locked. Please launch the app manually.`
+    );
+  } else if (error.code === 'APPLE_APP_VERIFICATION_FAILED') {
+    // Get the app name from the binary path.
+    const appName = path.basename(bundle).split('.')[0] ?? 'app';
+    throw new InternalError(
+      'APPLE_APP_VERIFICATION_FAILED',
+      `Failed to verify code signature of ${appName}`
+    );
+  } else if (error.code === 'APPLE_FREE_APP_LIMIT_REACHED') {
+    // Re-wrap as InternalError so the code survives the CLI boundary, and
+    // hand the host the apps iOS listed as holding the three slots — with
+    // their display names, so the host can offer "Remove <name>" for apps it
+    // did not install itself. Best effort: a failed lookup leaves names out.
+    const bundleIds = freeAppLimitBundleIds(error.message);
+    const lookupAppNamesAsync = overWifi
+      ? WirelessAppleDevice.lookupAppNamesAsync
+      : AppleDevice.lookupAppNamesAsync;
+    const names = await lookupAppNamesAsync(udid, bundleIds).catch(
+      (): Record<string, string> => ({})
+    );
+    throw new InternalError('APPLE_FREE_APP_LIMIT_REACHED', FREE_APP_LIMIT_MESSAGE, {
+      bundleIds,
+      apps: bundleIds.map((bundleId) => ({ bundleId, name: names[bundleId] })),
+    });
+  }
+
+  throw error;
 }
