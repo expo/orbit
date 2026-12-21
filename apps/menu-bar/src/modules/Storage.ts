@@ -2,7 +2,6 @@ import { StorageUtils } from 'common-types';
 import { Platform } from 'react-native';
 import { MMKV } from 'react-native-mmkv';
 
-import { apolloClient } from '../api/ApolloClient';
 import { setSessionAsync } from '../commands/setSessionAsync';
 import MenuBarModule from '../modules/MenuBarModule';
 
@@ -217,19 +216,4 @@ export function saveSessionSecret(sessionSecret: string | undefined): Promise<vo
 }
 
 // The prefix that react-native-mmkv gives each key in `localStorage`.
-const webKeyPrefix = `${StorageUtils.MMKVInstanceId}\\`;
-
-// In Electron each window has its own Apollo store. When another window logs in or out, the
-// data in the store of this window belongs to the old user.
-if (Platform.OS === 'web' && typeof window !== 'undefined') {
-  window.addEventListener('storage', ({ key }) => {
-    if (key === `${webKeyPrefix}${sessionSecretStorageKey}`) {
-      apolloClient.resetStore();
-    }
-  });
-}
-
-export function resetApolloStore() {
-  apolloClient.resetStore();
-  storage.delete('apollo-cache-persist');
-}
+export const webKeyPrefix = `${StorageUtils.MMKVInstanceId}\\`;

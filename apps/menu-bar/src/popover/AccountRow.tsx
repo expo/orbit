@@ -3,6 +3,7 @@ import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
 import { Image, Pressable, StyleSheet } from 'react-native';
 
+import { resetApolloStore } from '../api/ApolloClient';
 import { Divider, Row, Text, View } from '../components';
 import { secondaryText } from '../components/Text';
 import { OrbitAccount, useAccounts } from '../hooks/useAccounts';
@@ -10,7 +11,7 @@ import Alert from '../modules/Alert';
 import { Linking } from '../modules/Linking';
 import MenuBarModule from '../modules/MenuBarModule';
 import { PlatformColor } from '../modules/PlatformColor';
-import { resetApolloStore, saveSessionSecret } from '../modules/Storage';
+import { saveSessionSecret } from '../modules/Storage';
 import { useListDevices } from '../providers/DevicesProvider';
 import { authenticateAsync } from '../utils/auth';
 import { leaveRemoteSessionsAsync } from '../utils/leaveRemoteSessions';
