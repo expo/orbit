@@ -10,6 +10,8 @@
 
 ### 💡 Others
 
+- Speed up opening the popover on Windows and Linux by tree-shaking its web bundle, from 16 MB to 2.1 MB. ([#434](https://github.com/expo/orbit/pull/434) by [@gabrieldonadel](https://github.com/gabrieldonadel))
+
 ## 2.10.3 — 2026-12-17
 
 ### 🎉 New features
