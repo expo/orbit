@@ -26,6 +26,7 @@ import { WindowsNavigator } from './index';
 import { Pane } from './settingsPane';
 import AutoUpdater from '../../modules/auto-updater';
 import { isSimulatorCameraSupported } from '../../modules/simulator-camera';
+import { resetApolloStore } from '../api/ApolloClient';
 import {
   APPLE_ID_CHANGED_EVENT,
   clearAppleIdLoginAsync,
@@ -83,7 +84,6 @@ import {
   userPreferencesStorageKey,
   storage,
   sessionSecretStorageKey,
-  resetApolloStore,
   addStorageListener,
 } from '../modules/Storage';
 import SectionHeaderMenu from '../popover/SectionHeaderMenu';

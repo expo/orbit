@@ -2,6 +2,7 @@ import { Checkmark12Regular, Copy16Regular } from '@fluentui/react-icons';
 import { useState } from 'react';
 import { Platform, ScrollView, StyleSheet } from 'react-native';
 
+import { resetApolloStore } from '../api/ApolloClient';
 import { clearAppleIdLoginAsync } from '../commands/appleAccountAsync';
 import { View, Row, Text } from '../components';
 import { DebugLogs } from '../components/DebugLogs';
@@ -14,7 +15,7 @@ import {
   listResignedApps,
   updateResignedApp,
 } from '../modules/ResignedApps';
-import { resetApolloStore, resetStorage } from '../modules/Storage';
+import { resetStorage } from '../modules/Storage';
 
 type Action = {
   label: string;
