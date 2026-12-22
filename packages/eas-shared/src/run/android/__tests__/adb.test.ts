@@ -62,6 +62,57 @@ describe(getRunningDevicesAsync, () => {
     ]);
   });
 
+  it('names an emulator after its AVD', async () => {
+    mockSpawnAsync.mockImplementation(async (_adb: string, args: string[]) => {
+      if (args[0] === 'devices') {
+        return {
+          stdout:
+            'List of devices attached\nemulator-5554          device product:sdk_gphone64_arm64 model:sdk_gphone64_arm64 device:emu64a transport_id:1\n',
+          stderr: '',
+        };
+      }
+      if (args.join(' ') === '-s emulator-5554 emu avd name') {
+        return { stdout: 'Pixel_9_API_36\nOK\n', stderr: '' };
+      }
+      throw new Error(`unexpected adb call: ${args.join(' ')}`);
+    });
+
+    expect(await getRunningDevicesAsync()).toEqual([
+      expect.objectContaining({
+        pid: 'emulator-5554',
+        deviceType: 'emulator',
+        name: 'Pixel_9_API_36',
+      }),
+    ]);
+  });
+
+  it('keeps listing devices when an emulator serial has no console', async () => {
+    // apksim's `adbd` registers as `emulator-5554`, and `emu avd name` then fails.
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    mockSpawnAsync.mockImplementation(async (_adb: string, args: string[]) => {
+      if (args[0] === 'devices') {
+        return {
+          stdout: [
+            'List of devices attached',
+            'emulator-5554          device product:droidsim_x86_64 model:droidsim device:droidsim transport_id:2',
+            'FA8251A00719           device usb:336592896X product:walleye model:Pixel_2 device:walleye transport_id:4',
+          ].join('\n'),
+          stderr: '',
+        };
+      }
+      if (args.join(' ') === '-s emulator-5554 emu avd name') {
+        throw new Error('error: could not connect to TCP port 5554: Connection refused');
+      }
+      throw new Error(`unexpected adb call: ${args.join(' ')}`);
+    });
+
+    expect(await getRunningDevicesAsync()).toEqual([
+      expect.objectContaining({ pid: 'emulator-5554', deviceType: 'emulator', name: 'droidsim' }),
+      expect.objectContaining({ pid: 'FA8251A00719', deviceType: 'device', name: 'Pixel_2' }),
+    ]);
+    warn.mockRestore();
+  });
+
   it('reports a device auto-connected over mDNS as Network', async () => {
     mockAdbDevices([
       'adb-0A1B2C3D4E5F-QnTpKE._adb-tls-connect._tcp device product:sunfish model:Pixel_4a device:sunfish transport_id:9',

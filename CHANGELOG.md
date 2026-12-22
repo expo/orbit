@@ -8,6 +8,8 @@
 
 ### 🐛 Bug fixes
 
+- Keep listing Android devices when an emulator has no console, such as apksim's `adbd` mode, instead of showing an error and no devices. ([#435](https://github.com/expo/orbit/pull/435) by [@gabrieldonadel](https://github.com/gabrieldonadel))
+
 ### 💡 Others
 
 - Speed up opening the popover on Windows and Linux by tree-shaking its web bundle, from 16 MB to 2.1 MB. ([#434](https://github.com/expo/orbit/pull/434) by [@gabrieldonadel](https://github.com/gabrieldonadel))

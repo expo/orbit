@@ -217,6 +217,9 @@ export async function getRunningDevicesAsync(): Promise<
   // adb can print `\n` on Windows too, so the line ending of the host is not used.
   const splitItems = stdout.trim().split(/\r?\n/);
 
+  // The `model:` field of each serial, the name of an emulator whose AVD name can't be read.
+  const modelBySerial = new Map<string, string>();
+
   const attachedDevices = splitItems
     // First line is `"List of devices attached"`, remove it
     .slice(1, splitItems.length)
@@ -229,6 +232,7 @@ export async function getRunningDevicesAsync(): Promise<
       const [pid, ...remainder] = line.split(' ').filter(Boolean);
       const model = remainder.find((item) => item.startsWith('model:'))?.substring(6) || '';
       const deviceType: 'emulator' | 'device' = line.includes('emulator') ? 'emulator' : 'device';
+      modelBySerial.set(pid, model);
 
       if (deviceType === 'device') {
         const result: Omit<AndroidConnectedDevice, 'name'> = {
@@ -254,9 +258,16 @@ export async function getRunningDevicesAsync(): Promise<
     .filter(({ pid }) => !!pid);
 
   const devicePromises = attachedDevices.map(async (device) => {
-    let name = 'model' in device ? device.model : '';
+    let name = (device.pid && modelBySerial.get(device.pid)) || '';
     if (device.deviceType === 'emulator' && device.pid) {
-      name = (await getAdbNameForEmulatorIdAsync(device.pid)) ?? name;
+      try {
+        name = (await getAdbNameForEmulatorIdAsync(device.pid)) ?? name;
+      } catch (error) {
+        // `emu avd name` needs the emulator console, which an `emulator-*` serial need not have:
+        // apksim's `adbd` registers as `emulator-5554` with no console. One such device must not
+        // fail the whole list, so it keeps the name from its `model:` field.
+        console.warn(`Unable to read the AVD name of ${device.pid}`, error);
+      }
     }
 
     const result: AndroidConnectedDevice | AndroidEmulator = {
