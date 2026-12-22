@@ -143,7 +143,12 @@ async function installAndLaunchAndroidAppAsync(
         deviceLogin && device.deviceType === 'emulator'
           ? await withDeviceLoginParamsAsync(launchURL, appPath)
           : launchURL;
-      await Emulator.openURLAsync({ pid: device.pid, url });
+      await Emulator.openURLAsync({
+        pid: device.pid,
+        url,
+        // apksim opens a URL only in a named app.
+        packageName: Emulator.isApksimDevice(device) ? packageName : undefined,
+      });
       return;
     } catch {
       // Fall back to normal launch

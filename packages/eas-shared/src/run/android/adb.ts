@@ -208,6 +208,20 @@ function isNetworkAdbSerial(serial: string): boolean {
   return /:\d+$/.test(serial) || serial.includes('._tcp');
 }
 
+/**
+ * The name of the row of Google's apksim, which is not an AVD. AVD names have no spaces, so this
+ * reads like one.
+ */
+export const APKSIM_DEVICE_NAME = 'apksim';
+
+/**
+ * Whether a line of `adb devices -l` is apksim's `adbd` mode. Its serial depends on the port:
+ * `emulator-5554` on the default port, `127.0.0.1:<port>` on another.
+ */
+export function isApksimAdbDevicesLine(line: string): boolean {
+  return /\bproduct:droidsim(_\S*)?(\s|$)/.test(line) || /\bmodel:droidsim(\s|$)/.test(line);
+}
+
 // TODO: This is very expensive for some operations.
 export async function getRunningDevicesAsync(): Promise<
   (AndroidConnectedDevice | AndroidEmulator)[]
@@ -234,6 +248,18 @@ export async function getRunningDevicesAsync(): Promise<
       const deviceType: 'emulator' | 'device' = line.includes('emulator') ? 'emulator' : 'device';
       modelBySerial.set(pid, model);
 
+      if (isApksimAdbDevicesLine(line)) {
+        const result: Omit<AndroidEmulator, 'name'> = {
+          pid,
+          deviceType: 'emulator',
+          osType: 'Android',
+          state: 'Booted',
+          apksim: true,
+        };
+
+        return result;
+      }
+
       if (deviceType === 'device') {
         const result: Omit<AndroidConnectedDevice, 'name'> = {
           pid,
@@ -259,7 +285,9 @@ export async function getRunningDevicesAsync(): Promise<
 
   const devicePromises = attachedDevices.map(async (device) => {
     let name = (device.pid && modelBySerial.get(device.pid)) || '';
-    if (device.deviceType === 'emulator' && device.pid) {
+    if (device.deviceType === 'emulator' && device.apksim) {
+      name = APKSIM_DEVICE_NAME;
+    } else if (device.deviceType === 'emulator' && device.pid) {
       try {
         name = (await getAdbNameForEmulatorIdAsync(device.pid)) ?? name;
       } catch (error) {
@@ -290,8 +318,11 @@ export async function getRunningDeviceAsync(deviceId: string) {
   return device as typeof device & { pid: string };
 }
 
+/** The first AVD that runs. apksim is not one, so booting an AVD does not wait for it. */
 export async function getFirstRunningEmulatorAsync(): Promise<AndroidEmulator | null> {
-  const emulators = (await getRunningDevicesAsync()).filter(isAndroidEmulator);
+  const emulators = (await getRunningDevicesAsync())
+    .filter(isAndroidEmulator)
+    .filter((emulator) => !emulator.apksim);
   return emulators[0] ?? null;
 }
 

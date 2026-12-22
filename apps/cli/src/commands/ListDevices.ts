@@ -139,6 +139,22 @@ export async function listDevicesAsync<P extends Platform>({
           });
 
           result.android.devices = result.android.devices.concat(androidEmulators);
+
+          // Experimental: Google's apksim, listed when the Android CLI that runs it is installed.
+          // The menu bar shows it only when its setting is on.
+          if (await Emulator.isApksimAvailableAsync()) {
+            const runningApksim = runningDevices.find(
+              (r) => r.deviceType === 'emulator' && r.apksim
+            );
+            result.android.devices.push({
+              name: Emulator.APKSIM_DEVICE_NAME,
+              osType: 'Android',
+              deviceType: 'emulator',
+              state: runningApksim ? 'Booted' : 'Shutdown',
+              pid: runningApksim?.pid,
+              apksim: true,
+            } as Devices.AndroidEmulator);
+          }
         } catch (error) {
           console.warn('Unable to get Android devices', error);
           if (error instanceof Error) {

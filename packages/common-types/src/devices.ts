@@ -47,6 +47,11 @@ export interface AndroidEmulator {
   osType: 'Android';
   deviceType: 'emulator';
   state: 'Booted' | 'Shutdown';
+  /**
+   * Google's experimental apksim from the Android CLI, not an AVD: it runs apps as host
+   * processes, and adb reaches it through its `adbd` mode. Its name is `apksim`.
+   */
+  apksim?: boolean;
 }
 
 export interface AndroidConnectedDevice {

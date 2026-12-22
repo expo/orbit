@@ -91,7 +91,13 @@ import { APPLE_APP_IDS_DONE_EVENT, AppleAppIdsEmitter } from '../utils/appleAppI
 import { waitForAppleAuthCompleteAsync } from '../utils/appleAuthEvents';
 import { authenticateAsync } from '../utils/auth';
 import { CERT_BACKUP_SETTING_TITLE } from '../utils/certBackup';
-import { getDeviceId, moveItem, orderDevices } from '../utils/device';
+import {
+  getDeviceId,
+  getDeviceKindLabel,
+  isRemoteDevice,
+  moveItem,
+  orderDevices,
+} from '../utils/device';
 import { RESIGN_ENABLED } from '../utils/featureFlags';
 import {
   capitalize,
@@ -670,7 +676,9 @@ export function SettingsPane({ pane }: { pane: Pane }) {
                               <SettingRow
                                 title={device.name}
                                 subtitle={[
-                                  capitalize(device.deviceType),
+                                  isRemoteDevice(device)
+                                    ? capitalize(device.deviceType)
+                                    : getDeviceKindLabel(device),
                                   'osVersion' in device ? device.osVersion : undefined,
                                 ]
                                   .filter(Boolean)
@@ -742,6 +750,19 @@ export function SettingsPane({ pane }: { pane: Pane }) {
                 <Switch
                   value={userPreferences.showBuilds}
                   onValueChange={(value) => toggleOS('showBuilds', value)}
+                />
+              </SettingRow>
+            </Card>
+            <Text size="tiny" color="secondary">
+              Experimental.
+            </Text>
+            <Card>
+              <SettingRow
+                title="apksim"
+                subtitle="Google's Android simulator runs apps without an emulator. Needs the Android CLI on an Apple silicon Mac or x86-64 Linux.">
+                <Switch
+                  value={userPreferences.showApksim}
+                  onValueChange={(value) => toggleOS('showApksim', value)}
                 />
               </SettingRow>
             </Card>

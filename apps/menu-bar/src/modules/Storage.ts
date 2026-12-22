@@ -16,6 +16,8 @@ export type UserPreferences = {
   showTvosSimulators: boolean;
   showWatchosSimulators: boolean;
   showAndroidEmulators: boolean;
+  /** Experimental: lists Google's apksim, from the Android CLI, as an Android device. */
+  showApksim: boolean;
   showRemoteDevices: boolean;
   /** Opens the page of a remote session in the browser when the session starts. */
   openRemoteSessionInBrowser: 'always' | 'ask' | 'never';
@@ -49,6 +51,7 @@ export const defaultUserPreferences: UserPreferences = {
   showTvosSimulators: false,
   showWatchosSimulators: Platform.OS === 'macos',
   showAndroidEmulators: true,
+  showApksim: false,
   showRemoteDevices: true,
   openRemoteSessionInBrowser: 'always',
   showProjects: true,

@@ -10,7 +10,7 @@ jest.mock('../sdk', () => ({
 }));
 
 // eslint-disable-next-line import/first -- imports must follow the jest.mock calls above.
-import { getRunningDevicesAsync } from '../adb';
+import { getFirstRunningEmulatorAsync, getRunningDevicesAsync } from '../adb';
 
 function mockAdbDevices(lines: string[]) {
   mockSpawnAsync.mockImplementation(async (_adb: string, args: string[]) => {
@@ -87,14 +87,14 @@ describe(getRunningDevicesAsync, () => {
   });
 
   it('keeps listing devices when an emulator serial has no console', async () => {
-    // apksim's `adbd` registers as `emulator-5554`, and `emu avd name` then fails.
+    // An `emulator-*` serial with no console, for example a device that `adb` forwards.
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     mockSpawnAsync.mockImplementation(async (_adb: string, args: string[]) => {
       if (args[0] === 'devices') {
         return {
           stdout: [
             'List of devices attached',
-            'emulator-5554          device product:droidsim_x86_64 model:droidsim device:droidsim transport_id:2',
+            'emulator-5554          device product:generic model:generic_arm64 device:generic transport_id:2',
             'FA8251A00719           device usb:336592896X product:walleye model:Pixel_2 device:walleye transport_id:4',
           ].join('\n'),
           stderr: '',
@@ -107,10 +107,50 @@ describe(getRunningDevicesAsync, () => {
     });
 
     expect(await getRunningDevicesAsync()).toEqual([
-      expect.objectContaining({ pid: 'emulator-5554', deviceType: 'emulator', name: 'droidsim' }),
+      expect.objectContaining({
+        pid: 'emulator-5554',
+        deviceType: 'emulator',
+        name: 'generic_arm64',
+      }),
       expect.objectContaining({ pid: 'FA8251A00719', deviceType: 'device', name: 'Pixel_2' }),
     ]);
     warn.mockRestore();
+  });
+
+  it('names apksim on a custom port and does not ask it for an AVD name', async () => {
+    // `android apksim -- adbd --port 6555` registers with `adb connect`.
+    mockAdbDevices([
+      '127.0.0.1:6555         device product:droidsim_x86_64 model:droidsim device:droidsim transport_id:4',
+    ]);
+
+    expect(await getRunningDevicesAsync()).toEqual([
+      {
+        pid: '127.0.0.1:6555',
+        deviceType: 'emulator',
+        osType: 'Android',
+        state: 'Booted',
+        apksim: true,
+        name: 'apksim',
+      },
+    ]);
+  });
+
+  it('names apksim on the default port, where its serial is emulator-5554', async () => {
+    mockAdbDevices([
+      'emulator-5554          device product:droidsim_x86_64 model:droidsim device:droidsim transport_id:2',
+    ]);
+
+    expect(await getRunningDevicesAsync()).toEqual([
+      expect.objectContaining({ pid: 'emulator-5554', apksim: true, name: 'apksim' }),
+    ]);
+  });
+
+  it('does not take apksim for the AVD that boots', async () => {
+    mockAdbDevices([
+      '127.0.0.1:6555         device product:droidsim_x86_64 model:droidsim device:droidsim transport_id:4',
+    ]);
+
+    expect(await getFirstRunningEmulatorAsync()).toBeNull();
   });
 
   it('reports a device auto-connected over mDNS as Network', async () => {

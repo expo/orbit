@@ -29,7 +29,14 @@ export async function launchUpdateAsync(
   if (skipInstall) {
     if (platform === 'android') {
       const device = await Emulator.getRunningDeviceAsync(deviceId);
-      await Emulator.openURLAsync({ url: getUpdateDeeplink(updateURL, manifest), pid: device.pid });
+      await Emulator.openURLAsync({
+        url: getUpdateDeeplink(updateURL, manifest),
+        pid: device.pid,
+        // apksim opens a URL only in a named app: the development build of the update.
+        packageName: Emulator.isApksimDevice(device)
+          ? manifest.extra?.expoClient?.android?.package
+          : undefined,
+      });
     } else {
       await Simulator.openURLAsync({
         url: getUpdateDeeplink(updateURL, manifest),
@@ -104,7 +111,12 @@ async function launchUpdateOnExpoGoAndroidAsync({
   const device = await Emulator.getRunningDeviceAsync(deviceId);
 
   await Emulator.ensureExpoClientInstalledAsync(device.pid, sdkVersion);
-  await Emulator.openURLAsync({ url, pid: device.pid });
+  await Emulator.openURLAsync({
+    url,
+    pid: device.pid,
+    // apksim opens a URL only in a named app.
+    packageName: Emulator.isApksimDevice(device) ? Emulator.EXPO_GO_BUNDLE_IDENTIFIER : undefined,
+  });
 }
 
 async function launchUpdateOnExpoGoIosAsync({
@@ -148,6 +160,12 @@ async function launchUpdateOnAndroidAsync(
         ? await withDeviceLoginParamsAsync(url, appPath)
         : url,
     pid: device.pid,
+    // apksim opens a URL only in a named app: the development build that was just installed.
+    packageName: Emulator.isApksimDevice(device)
+      ? appPath
+        ? (await Emulator.getAptParametersAsync(appPath)).packageName
+        : (appIdentifier ?? manifest.extra?.expoClient?.android?.package)
+      : undefined,
   });
 }
 
