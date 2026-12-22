@@ -20,7 +20,7 @@ import * as Versions from '../../versions';
 
 const BEGINNING_OF_ADB_ERROR_MESSAGE = 'error: ';
 const INSTALL_WARNING_TIMEOUT = 60 * 1000;
-const EXPO_GO_BUNDLE_IDENTIFIER = 'host.exp.exponent';
+export const EXPO_GO_BUNDLE_IDENTIFIER = 'host.exp.exponent';
 export const EMULATOR_MAX_WAIT_TIMEOUT_MS = 60 * 1000 * 3;
 export {
   getRunningDevicesAsync,
@@ -31,6 +31,13 @@ export {
   waitForAdbMdnsServiceAsync,
 } from './adb';
 export { getAptParametersAsync } from './aapt';
+export {
+  APKSIM_DEVICE_NAME,
+  isApksimAvailableAsync,
+  isApksimDevice,
+  bootApksimAsync,
+  stopApksimAsync,
+} from './apksim';
 
 export async function getEmulatorExecutableAsync(): Promise<string> {
   const sdkRoot = await getAndroidSdkRootAsync();
@@ -170,6 +177,7 @@ export async function startAppAsync(
   const args = ['-s', emulator.pid, 'shell'];
 
   if (activityName) {
+    // apksim runs this one too.
     args.push(
       'am',
       'start',
@@ -179,6 +187,18 @@ export async function startAppAsync(
       '0x20000000', // FLAG_ACTIVITY_SINGLE_TOP -- If set, the activity will not be launched if it is already running at the top of the history stack.
       '-n',
       `${packageName}/${activityName}`
+    );
+  } else if (emulator.deviceType === 'emulator' && emulator.apksim) {
+    // apksim has no `monkey`. Its `am start` resolves the launcher activity of the package.
+    args.push(
+      'am',
+      'start',
+      '-a',
+      'android.intent.action.MAIN',
+      '-c',
+      'android.intent.category.LAUNCHER',
+      '-p',
+      packageName
     );
   } else {
     args.push('monkey', '-p', packageName, '-c', 'android.intent.category.LAUNCHER', '1');
@@ -292,7 +312,20 @@ export async function getAdbOutputAsync(args: string[]): Promise<string> {
   }
 }
 
-export async function openURLAsync({ pid, url }: { pid: string; url: string }) {
+/**
+ * Opens `url` on the device. `packageName` is the app that opens it: apksim resolves a URL only
+ * in an app that runs, so it needs the package. Other devices resolve the URL themselves, and
+ * the callers pass the package only for apksim.
+ */
+export async function openURLAsync({
+  pid,
+  url,
+  packageName,
+}: {
+  pid: string;
+  url: string;
+  packageName?: string;
+}) {
   await activateEmulatorWindowAsync({ pid, deviceType: 'emulator' });
 
   console.log(`Opening url ${redactDeviceLoginParams(url)}...`);
@@ -305,6 +338,7 @@ export async function openURLAsync({ pid, url }: { pid: string; url: string }) {
       'start',
       '-a',
       'android.intent.action.VIEW',
+      ...(packageName ? ['-p', packageName] : []),
       '-d',
       // `adb shell` runs the command in the device shell: quote the URL so that `&` does not end it.
       `'${url.replace(/'/g, `'\\''`)}'`
@@ -395,10 +429,10 @@ export async function activateEmulatorWindowAsync(
   if (!androidPid) {
     return;
   }
-  // Unix PID
-  const pid = getUnixPID(androidPid);
-
   try {
+    // Unix PID. `lsof` fails when nothing listens on the console port, as for apksim, whose
+    // `adbd` can take the serial `emulator-5554` with no console.
+    const pid = getUnixPID(androidPid);
     await osascript.execAsync(`
   tell application "System Events"
     set frontmost of the first process whose unix id is ${pid} to true

@@ -36,6 +36,12 @@ export async function bootDeviceAsync({ platform, id, audio, ...remote }: BootDe
     return await Simulator.activateSimulatorWindowAsync(id);
   }
 
+  if (id === Emulator.APKSIM_DEVICE_NAME) {
+    // apksim has no window of its own: each app opens one when it starts.
+    await Emulator.bootApksimAsync();
+    return;
+  }
+
   const runningEmulators = await Emulator.getRunningDevicesAsync();
   const runningEmulator = runningEmulators.find(({ name }) => name === id);
   if (runningEmulator) {
