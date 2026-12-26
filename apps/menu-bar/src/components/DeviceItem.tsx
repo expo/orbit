@@ -26,8 +26,7 @@ import { useLingeringHover } from '../hooks/useLingeringHover';
 import Alert from '../modules/Alert';
 import { PlatformColor } from '../modules/PlatformColor';
 import { useTheme } from '../providers/ThemeProvider';
-import { isRemoteDevice, isVirtualDevice } from '../utils/device';
-import { capitalize } from '../utils/helpers';
+import { getDeviceKindLabel, isRemoteDevice, isVirtualDevice } from '../utils/device';
 import {
   formatElapsedTime,
   getRemoteSimulatorDeviceName,
@@ -411,7 +410,7 @@ const DeviceItem = ({
                         ? device.projectSlug
                           ? `${device.accountName}/${device.projectSlug}`
                           : 'Not running'
-                        : capitalize(device.deviceType))}
+                        : getDeviceKindLabel(device))}
                   {!status && 'osVersion' in device && device.osVersion && ` · ${device.osVersion}`}
                 </Text>
                 {elapsedTime && !status ? (

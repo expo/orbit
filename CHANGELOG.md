@@ -6,6 +6,8 @@
 
 ### 🎉 New features
 
+- Add experimental support for apksim, the Android simulator of Google's Android CLI, behind a setting that is off by default. ([#436](https://github.com/expo/orbit/pull/436) by [@gabrieldonadel](https://github.com/gabrieldonadel))
+
 ### 🐛 Bug fixes
 
 - Keep listing Android devices when an emulator has no console, such as apksim's `adbd` mode, instead of showing an error and no devices. ([#435](https://github.com/expo/orbit/pull/435) by [@gabrieldonadel](https://github.com/gabrieldonadel))

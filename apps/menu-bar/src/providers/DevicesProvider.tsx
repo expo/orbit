@@ -258,6 +258,7 @@ export function DevicesProvider({ children }: { children: React.ReactNode }) {
       showTvosSimulators: showTvos,
       showWatchosSimulators: showWatchos,
       showAndroidEmulators: showAndroid,
+      showApksim,
     } = getUserPreferences();
 
     const iosDevices = new Map<string, CliCommands.ListDevices.Device<CliCommands.Platform.Ios>>();
@@ -308,6 +309,10 @@ export function DevicesProvider({ children }: { children: React.ReactNode }) {
 
       if (showAndroid) {
         devicesList.android.devices.forEach((device) => {
+          // apksim is experimental: it shows only when its setting is on.
+          if (device.deviceType === 'emulator' && device.apksim && !showApksim) {
+            return;
+          }
           androidDevices.set(getDeviceId(device), device);
         });
       }

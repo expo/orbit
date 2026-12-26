@@ -24,7 +24,12 @@ async function launchExpoGoURLOnAndroidAsync(url: string, deviceId: string, vers
   const device = await Emulator.getRunningDeviceAsync(deviceId);
 
   await Emulator.ensureExpoClientInstalledAsync(device.pid, version);
-  await Emulator.openURLAsync({ url: url, pid: device.pid });
+  await Emulator.openURLAsync({
+    url,
+    pid: device.pid,
+    // apksim opens a URL only in a named app.
+    packageName: Emulator.isApksimDevice(device) ? Emulator.EXPO_GO_BUNDLE_IDENTIFIER : undefined,
+  });
 }
 
 async function launchExpoGoURLOnIOSAsync(url: string, deviceId: string, version?: string) {

@@ -11,6 +11,8 @@ import {
 } from 'common-types/build/devices';
 import { SectionListData } from 'react-native';
 
+import { capitalize } from './helpers';
+
 export type DevicesPerPlatform = {
   [P in Exclude<CliCommands.Platform, CliCommands.Platform.All>]: {
     devices: Map<string, CliCommands.ListDevices.Device<P>>;
@@ -99,6 +101,17 @@ export function getSectionsFromDeviceList(
       (section.key === 'android' && alwaysShowAndroid) ||
       (section.key === 'ios' && devicesPerPlatform.ios.canPairOverWifi)
   );
+}
+
+/**
+ * The kind of a local device under its name: `Simulator`, `Emulator` or `Device`. apksim is
+ * not an emulator: it runs each app as a process on this computer.
+ */
+export function getDeviceKindLabel(device: Exclude<Device, RemoteSimulator>): string {
+  if (device.deviceType === 'emulator' && device.apksim) {
+    return 'Simulator · Experimental';
+  }
+  return capitalize(device.deviceType);
 }
 
 /** An Expo Simulators row (a remote device). The local boot, install and device-selection code never handles one. */
