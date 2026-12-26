@@ -7349,18 +7349,11 @@ export type GitHubRepositoryMetadata = {
 
 export type GitHubRepositoryMutation = {
   __typename?: 'GitHubRepositoryMutation';
-  /** Configure EAS by pushing a commit to the default branch which updates or creates app.json, eas.json, and installs necessary dependencies. */
-  configureEAS: BackgroundJobReceipt;
   createAndConfigureRepository: BackgroundJobReceipt;
   /** Create a GitHub repository for an App */
   createGitHubRepository: GitHubRepository;
   /** Delete a GitHub repository by ID in the background */
   scheduleGitHubRepositoryDeletion: BackgroundJobReceipt;
-};
-
-
-export type GitHubRepositoryMutationConfigureEasArgs = {
-  githubRepositoryId: Scalars['ID']['input'];
 };
 
 
